@@ -24,7 +24,7 @@ Related specs already written (in the frontend repo root):
 | F4 | FE | Now | Real-SMS OTP round trip, one intl number | pending |
 | F5 | FE | Next | Verify instant CTA after B1; grey out sold-out cards | blocked on B1 |
 | F6 | FE | Next | Load Razorpay SDK only on Checkout | pending |
-| F7 | FE | Next | CSP rollout (report-only first) | after F6 |
+| F7 | FE | Next | CSP rollout (report-only first) | **report-only built 2026-11-16** (consumer `vercel.json` + backend `POST /csp-report`); enforce after the report window |
 | F8 | FE | Next | Real phone in Edit Profile | blocked on B5 |
 | F9 | FE | Next | Remove ngrok header remnant | pending |
 | F10 | FE | Later | Error boundary | pending |
@@ -207,6 +207,46 @@ Report-Only to enforced. S3 host must match the actual bucket host in presigned 
 
 **Verify.** One full session (login → browse → buy → ticket QR) with zero violation
 reports, then enforce.
+
+**Status (2026-11-16): report-only built on dev, ahead of F6 by the founder's call.**
+The policy that ships (one line in `vercel.json`, `Content-Security-Policy-Report-Only`):
+
+```
+default-src 'self';
+script-src 'self' 'report-sample' https://checkout.razorpay.com https://*.razorpay.com https://connect.facebook.net;
+style-src 'self' 'unsafe-inline' 'report-sample';
+img-src 'self' data: blob: https:;
+font-src 'self' data:;
+connect-src 'self' https://api.cirkle.live https://*.razorpay.com https://cirkle-user-photos.s3.ap-south-1.amazonaws.com https://www.facebook.com https://connect.facebook.net;
+frame-src https://*.razorpay.com https://www.facebook.com;
+worker-src 'self' blob:;
+media-src 'self' blob: https:;
+object-src 'none'; base-uri 'self';
+form-action 'self' https://*.razorpay.com;
+report-uri https://api.cirkle.live/csp-report
+```
+
+Why each departure from the draft above: `img-src https:` because event and organizer images
+come from whatever URL the admin stored, and an image cannot run code; `blob:` in img-src and
+worker-src because the photo cropper previews object URLs and heic2any (iPhone HEIC) runs in a
+blob Worker; Meta Pixel hosts because the Pixel is live in production; `'report-sample'` so a
+blocked inline script's first 40 characters appear in the report. `frame-ancestors` stays in
+the separate enforced header (browsers ignore it in report-only).
+
+**Reports land on the backend:** `POST /csp-report` (`src/routes/cspReport.js`, public,
+30/min/IP, both the legacy and Reporting API bodies; URLs are stripped of query/fragment and
+of any `/w/<token>` wallet QR token before logging). Read them on the server with
+`journalctl -u cirkle | grep '\[csp\]'`. **Deploy order: backend first** (the endpoint),
+then the consumer app (the header); until the backend ships, browsers post to a 404 and the
+reports are lost, harmlessly.
+
+**Watch for in the reports before enforcing:** (1) `script-src` / `eval` from
+`heic2any` — its Emscripten build contains `new Function(`; if iPhone photo uploads trip it,
+the fix is replacing the converter, not adding `'unsafe-eval'`; (2) anything Razorpay loads
+beyond `*.razorpay.com` during a real UPI/card payment; (3) in-app browsers (Instagram,
+Facebook) injecting their own scripts — expected noise, ignore. Run a full session on an
+iPhone and an Android (login, wallet, Add money with a real ₹50 top-up, QR, Edit profile
+photo), then one event day, then enforce by renaming the header key.
 
 ## F8 — Real phone number in Edit Profile · [blocked on B5]
 

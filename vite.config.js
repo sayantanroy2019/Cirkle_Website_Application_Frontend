@@ -17,6 +17,13 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
     ],
     server: {
+      // This machine runs four Cirkle dev servers (consumer, organizer, admin,
+      // top-up counter). Without a pinned port Vite hands out whichever port is
+      // free at startup, so "localhost:5173" could be any of the four depending
+      // on launch order. Pin the consumer app to 5173; strictPort makes a taken
+      // port a loud error instead of a silent move to 5174.
+      port: 5173,
+      strictPort: true,
       // Dev-only: the app calls same-origin `/api/*` (see src/lib/api.js) and
       // Vite forwards those to the real backend server-side, so the browser
       // never makes a cross-origin request and CORS never applies. This lets a

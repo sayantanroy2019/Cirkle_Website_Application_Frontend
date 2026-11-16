@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, Pencil, Eye, CalendarDays, Wallet } from 'lucide-react'
+import { ChevronRight, Pencil, Eye, CalendarDays, Wallet, Lock, LockOpen, RefreshCw } from 'lucide-react'
 import { useAuthStore } from '../store/authStore.js'
 import { useProfileStore } from '../store/profileStore.js'
 import { useGateStore } from '../store/gateStore.js'
 import { useStartProfileCompletion } from '../lib/profileCompletion.js'
 import { resetUserStores } from '../store/session.js'
 import { clearRedirect } from '../lib/redirect.js'
+import { useWalletStore } from '../store/walletStore.js'
+import { useTourStore } from '../store/tourStore.js'
+import { LockWalletDialog, NewQrDialog } from '../components/wallet/WalletDialogs.jsx'
 import {
   SOCIAL_PLATFORMS,
   PLATFORM_LABELS,
@@ -14,6 +17,7 @@ import {
 } from '../lib/socialHandles.js'
 
 const HELP_ROWS = [
+  { label: 'Show me how the wallet works', action: 'wallet-tour' }, // replays the walkthrough
   { label: 'Check for updates' },
   { label: 'Contact us' },
   { label: 'Manage account' },
@@ -47,6 +51,68 @@ function SettingsSection({ title, rows, onRow }) {
         {rows.map((row) => (
           <SettingsRow key={row.label} label={row.label} onClick={() => onRow(row)} />
         ))}
+      </div>
+    </div>
+  )
+}
+
+function WalletSecurityRow({ icon: Icon, title, description, trailing, onClick, disabled }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left transition-all duration-200 hover:bg-white/5 disabled:opacity-60"
+    >
+      <span className="shrink-0 w-9 h-9 rounded-[10px] bg-cirkle-yellow/12 text-cirkle-yellow flex items-center justify-center" aria-hidden="true">
+        <Icon size={18} strokeWidth={2} />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block font-body text-[15px] font-semibold text-white">{title}</span>
+        <span className="block mt-0.5 font-body text-[12.5px] text-cirkle-text-muted leading-snug">{description}</span>
+      </span>
+      {trailing}
+      <ChevronRight size={18} className="shrink-0 text-cirkle-text-muted" strokeWidth={2} />
+    </button>
+  )
+}
+
+// Wallet security (F&B Part 5, §5.1 as redesigned 16 Nov 2026): Lock / unlock
+// and Generate new QR live here, above Help and support. My Wallet itself is
+// the balance + QR and the history. Rows wait for the wallet summary the app
+// shell prefetched at launch.
+function WalletSecuritySection({ summary, onLock, onNewQr }) {
+  const ready = Boolean(summary)
+  const locked = Boolean(summary?.locked)
+  return (
+    <div className="mt-6">
+      <p className="px-4 mb-2 font-body text-label uppercase font-bold text-cirkle-text-muted">Wallet security</p>
+      <div className="rounded-card bg-cirkle-card border border-cirkle-border-card overflow-hidden divide-y divide-cirkle-border">
+        <WalletSecurityRow
+          icon={locked ? Lock : LockOpen}
+          title={locked ? 'Unlock wallet' : 'Lock wallet'}
+          description={
+            locked ? 'Nobody can pay with your QR until you unlock. Top-ups still work.' : 'Stops every payment from your wallet until you unlock. Top-ups still work.'
+          }
+          trailing={
+            <span
+              className={`shrink-0 font-body text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
+                locked ? 'bg-red-400/15 text-red-300' : 'bg-green-400/15 text-green-300'
+              }`}
+            >
+              {locked ? 'Locked' : 'Unlocked'}
+            </span>
+          }
+          onClick={onLock}
+          disabled={!ready}
+        />
+        <WalletSecurityRow
+          icon={RefreshCw}
+          title="Generate new QR"
+          description="The old QR stops working at once. The new one comes to your WhatsApp. Up to 3 a day."
+          onClick={onNewQr}
+          disabled={!ready}
+        />
       </div>
     </div>
   )
@@ -193,6 +259,16 @@ export function Profile() {
     fetchProfile()
   }, [fetchProfile])
 
+  // Wallet security: the lock and new-QR dialogs open from here. The summary
+  // is the cache the app shell warmed at launch, refreshed quietly if stale.
+  const walletSummary = useWalletStore((s) => s.summary)
+  const fetchWallet = useWalletStore((s) => s.fetchSummary)
+  const patchWallet = useWalletStore((s) => s.patchSummary)
+  const [walletDialog, setWalletDialog] = useState(null) // 'lock' | 'newqr'
+  useEffect(() => {
+    fetchWallet()
+  }, [fetchWallet])
+
   // Deferred onboarding: a Browser (phone + city only) sees a completion
   // card instead of the edit button — the edit screen assumes a profile.
   const profileComplete = useGateStore((s) => s.profileComplete)
@@ -209,8 +285,15 @@ export function Profile() {
     navigate('/')
   }
 
-  // Rows with a `to` navigate; the rest are placeholders for now.
+  // Rows with a `to` navigate; the wallet-tour row replays the walkthrough on
+  // the wallet page; the rest are placeholders for now.
+  const requestTour = useTourStore((s) => s.requestStart)
   const handleRow = (row) => {
+    if (row.action === 'wallet-tour') {
+      requestTour()
+      navigate('/wallet')
+      return
+    }
     if (row.to) navigate(row.to)
   }
 
@@ -277,6 +360,7 @@ export function Profile() {
         </button>
       )}
 
+      <WalletSecuritySection summary={walletSummary} onLock={() => setWalletDialog('lock')} onNewQr={() => setWalletDialog('newqr')} />
       <SettingsSection title="Help and support" rows={HELP_ROWS} onRow={handleRow} />
       <SettingsSection title="Legal" rows={LEGAL_ROWS} onRow={handleRow} />
 
@@ -287,6 +371,22 @@ export function Profile() {
       >
         Log out
       </button>
+
+      {walletDialog === 'lock' && walletSummary && (
+        <LockWalletDialog
+          locked={Boolean(walletSummary.locked)}
+          phoneMasked={walletSummary.phoneMasked}
+          onClose={() => setWalletDialog(null)}
+          onChanged={(nowLocked) => patchWallet({ locked: nowLocked })}
+        />
+      )}
+      {walletDialog === 'newqr' && walletSummary && (
+        <NewQrDialog
+          locked={Boolean(walletSummary.locked)}
+          onClose={() => setWalletDialog(null)}
+          onChanged={(res) => patchWallet({ qrUrl: res.qrUrl, qrGeneration: res.generation })}
+        />
+      )}
     </div>
   )
 }

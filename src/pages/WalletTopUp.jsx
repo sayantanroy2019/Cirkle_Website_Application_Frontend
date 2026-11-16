@@ -1,24 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, MapPin, CheckCircle2, Clock, Loader2 } from 'lucide-react'
+import { ArrowLeft, MapPin, CheckCircle2, Clock, Loader2, AlertTriangle } from 'lucide-react'
 import { ApiError } from '../lib/api.js'
 import { useProfileStore } from '../store/profileStore.js'
 import { useWalletStore } from '../store/walletStore.js'
+import { useTourStore } from '../store/tourStore.js'
 import { openRazorpayCheckout } from '../lib/payment.js'
 import { createWalletTopup, verifyWalletTopup, pollTopupUntilCredited, formatRupees, topupCharge } from '../lib/wallet.js'
 
 /**
- * Top up (F&B spec Part 5, card 2): pick the Live event → pick or type the
- * amount → Pay opens Razorpay Checkout → the wallet is credited on capture
- * (the app's verify relay, or the webhook with a poll fallback).
+ * Add money (F&B spec Part 5, §5.2; "Top up" until 16 Nov 2026): pick the
+ * Live event → type the amount (no preset chips) → Pay opens Razorpay
+ * Checkout → the wallet is credited on capture (the app's verify relay, or
+ * the webhook with a poll fallback). On a cover-charge event GST is charged
+ * on top of the amount and never enters the wallet — the page says so,
+ * prominently, before Pay.
  */
 export function WalletTopUp() {
   const navigate = useNavigate()
   const profile = useProfileStore((s) => s.profile)
 
   const [chosenEventId, setChosenEventId] = useState('')
-  const [amountPaise, setAmountPaise] = useState(0)
-  const [custom, setCustom] = useState('')
+  const [custom, setCustom] = useState('') // rupees, as typed
+  const amountPaise = custom ? Number(custom) * 100 : 0
   const [phase, setPhase] = useState('idle') // idle | creating | awaiting | verifying | polling | done | pending
   const [payError, setPayError] = useState('')
   const [done, setDone] = useState(null) // { amountPaise, balancePaise, eventName }
@@ -43,15 +47,8 @@ export function WalletTopUp() {
   const setEventId = setChosenEventId
   const event = useMemo(() => events?.find((e) => e.id === eventId) ?? null, [events, eventId])
 
-  const pickQuick = (paise) => {
-    setAmountPaise(paise)
-    setCustom('')
-    setPayError('')
-  }
   const onCustom = (value) => {
-    const digits = value.replace(/[^\d]/g, '').slice(0, 6)
-    setCustom(digits)
-    setAmountPaise(digits ? Number(digits) * 100 : 0)
+    setCustom(value.replace(/[^\d]/g, '').slice(0, 6))
     setPayError('')
   }
 
@@ -65,6 +62,17 @@ export function WalletTopUp() {
   // On a cover-charge event the attendee pays the amount plus GST; the wallet
   // gets the amount. Shown before Pay; the server's order is the authority.
   const charge = event ? topupCharge(amountPaise, event) : null
+  // The "What you pay" box appears once a valid amount is typed.
+  const showCharge = Boolean(charge) && amountPaise > 0 && !amountError
+
+  // The wallet walkthrough follows what really happens on this page: an event
+  // picked, a valid amount, Razorpay open (the overlay gets out of its way),
+  // the payment through.
+  const paying = phase === 'creating' || phase === 'awaiting' || phase === 'verifying' || phase === 'polling'
+  const reportTour = useTourStore((s) => s.report)
+  useEffect(() => {
+    reportTour({ eventChosen: Boolean(event), amountValid: showCharge, paying, finished: phase === 'done' || phase === 'pending' })
+  }, [event, showCharge, paying, phase, reportTour])
 
   const pay = async () => {
     if (!canPay) return
@@ -170,15 +178,15 @@ export function WalletTopUp() {
     <div className="min-h-[100dvh] bg-cirkle-black">
       <div className="px-6 py-6 max-w-[480px] mx-auto">
         {Back}
-        <h1 className="mt-3 font-display text-section-md text-white uppercase">Top up</h1>
-        <p className="mt-1 font-body text-[13.5px] text-cirkle-text-muted">Add money for an event that is live right now.</p>
+        <h1 className="mt-3 font-display text-section-md text-white uppercase">Add money</h1>
+        <p className="mt-1 font-body text-[13.5px] text-cirkle-text-muted">Select the event you are at right now from the list below. The money goes into your wallet for that event.</p>
 
         {loadError && <p className="mt-5 font-body text-[14px] text-red-400">{loadError}</p>}
 
         {/* Event */}
         <section className="mt-6">
           <h2 className="font-body text-label uppercase tracking-[0.15em] text-cirkle-text-muted">Event</h2>
-          <div className="mt-3 flex flex-col gap-3">
+          <div className="mt-3 flex flex-col gap-3" data-tour="event">
             {events === null && !loadError && (
               <div className="card-dark p-4 animate-pulse">
                 <div className="h-4 w-1/2 rounded bg-cirkle-input" />
@@ -187,9 +195,9 @@ export function WalletTopUp() {
             )}
             {events?.length === 0 && (
               <div className="card-dark p-4 hover:translate-y-0">
-                <p className="font-body text-[15px] font-bold text-white">No event is open for top-ups right now</p>
+                <p className="font-body text-[15px] font-bold text-white">No event is open right now</p>
                 <p className="mt-1 font-body text-[13px] text-cirkle-text-muted leading-relaxed">
-                  Top-ups open the moment an event goes live and close when it ends. You can also top up at a Cirkle counter at the
+                  You can add money from the moment an event goes live until it ends. You can also top up at a Cirkle counter at the
                   event.
                 </p>
               </div>
@@ -231,39 +239,68 @@ export function WalletTopUp() {
         {events?.length > 0 && rules && (
           <section className="mt-6">
             <h2 className="font-body text-label uppercase tracking-[0.15em] text-cirkle-text-muted">Amount</h2>
-            <div className="mt-3 grid grid-cols-4 gap-2">
-              {rules.quickAmountsPaise.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => pickQuick(p)}
-                  disabled={busy}
-                  className={`py-2.5 rounded-full font-body text-[14px] font-bold border transition-all duration-200 ${
-                    amountPaise === p && !custom
-                      ? 'bg-cirkle-yellow text-cirkle-text-dark border-cirkle-yellow'
-                      : 'bg-cirkle-input text-white border-cirkle-border-card hover:border-cirkle-text-muted'
-                  }`}
-                >
-                  {formatRupees(p)}
-                </button>
-              ))}
-            </div>
-            <div className="mt-3 flex items-center rounded-[12px] bg-cirkle-input border border-cirkle-border focus-within:border-cirkle-yellow">
-              <span className="pl-4 font-body text-[16px] text-cirkle-text-muted select-none">₹</span>
+            {/* The attendee types the amount — no preset chips (founder, 16 Nov 2026). */}
+            <div className="mt-3 flex items-center rounded-[12px] bg-cirkle-input border border-cirkle-border focus-within:border-cirkle-yellow" data-tour="amount">
+              <span className="pl-4 font-body text-[20px] text-cirkle-text-muted select-none">₹</span>
               <input
                 type="text"
                 inputMode="numeric"
                 value={custom}
                 onChange={(e) => onCustom(e.target.value)}
                 disabled={busy}
-                placeholder="Other amount"
-                aria-label="Other amount in rupees"
-                className="w-full bg-transparent px-2 py-3.5 font-body text-[16px] text-white placeholder:text-cirkle-text-placeholder focus:outline-none"
+                placeholder="Enter amount"
+                aria-label="Amount in rupees"
+                className="w-full bg-transparent px-2 py-3.5 font-body text-[20px] font-semibold text-white placeholder:text-[16px] placeholder:font-normal placeholder:text-cirkle-text-placeholder focus:outline-none"
               />
             </div>
-            <p className="mt-2 font-body text-[12.5px] text-cirkle-text-muted">
+            <p className={`mt-2 font-body text-[12.5px] ${amountError ? 'text-red-400' : 'text-cirkle-text-muted'}`}>
               {amountError || `Between ${formatRupees(rules.minTopupPaise)} and ${formatRupees(rules.maxTopupPaise)} at a time.`}
             </p>
+
+            {/* GST, said plainly before Pay: charged on top, never in the wallet.
+                Only cover-charge events (admin switch) carry it; the rate is the
+                platform's, sent with the event. */}
+            {event?.walletGstEnabled && (
+              <div role="note" className="mt-4 flex items-start gap-3 rounded-[12px] border border-cirkle-yellow/50 bg-cirkle-yellow/8 p-4">
+                <AlertTriangle size={18} className="shrink-0 mt-0.5 text-cirkle-yellow" strokeWidth={2.25} />
+                <div>
+                  <p className="font-body text-[13.5px] font-bold text-white">Important: {event.gstPercentage}% GST is charged on top</p>
+                  <p className="mt-1 font-body text-[13px] text-cirkle-text-light leading-relaxed">
+                    GST is calculated on the amount you add and charged on top of it. It does not go into your wallet.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* What you pay — the wallet amount, the GST on top (GST events
+                only) and the final figure, which is exactly what the Pay
+                button and the server's Razorpay order carry. */}
+            {showCharge && (
+              <section aria-label="What you pay" className="card-dark mt-4 p-4 hover:translate-y-0">
+                <h3 className="font-body text-label uppercase tracking-[0.15em] text-cirkle-text-muted">What you pay</h3>
+                <div className="mt-3 flex flex-col gap-2.5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="font-body text-[14px] text-cirkle-text-light">Goes into your wallet</span>
+                    <span className="font-body text-[14px] font-semibold text-white">{formatRupees(charge.amountPaise)}</span>
+                  </div>
+                  {charge.gstPaise > 0 && (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-body text-[14px] text-cirkle-text-light">GST ({charge.gstPercentage}%), charged on top</span>
+                      <span className="font-body text-[14px] font-semibold text-white">+ {formatRupees(charge.gstPaise)}</span>
+                    </div>
+                  )}
+                  <div className="my-1 border-t border-cirkle-border-card" />
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="font-body text-[15px] font-bold text-white">You pay</span>
+                    <span className="font-display text-[32px] leading-none text-cirkle-yellow">{formatRupees(charge.collectedPaise)}</span>
+                  </div>
+                </div>
+                <p className="mt-2 font-body text-[12.5px] text-cirkle-text-muted leading-relaxed">
+                  {formatRupees(charge.amountPaise)} is added to your wallet for {event.name}.
+                  {charge.gstPaise > 0 && ` ${formatRupees(charge.gstPaise)} is GST and is not added to your balance.`}
+                </p>
+              </section>
+            )}
           </section>
         )}
 
@@ -275,23 +312,12 @@ export function WalletTopUp() {
               <span className="font-bold text-white">{event.expiryHoursAfterEnd} hours</span> after the event ends, and any unspent
               balance is not refunded.
             </p>
-            {event.walletGstEnabled && (
-              <p className="mt-2 font-body text-[13px] text-cirkle-text-light leading-relaxed">
-                This event charges GST on top-ups ({event.gstPercentage}%).
-                {charge && charge.gstPaise > 0 && (
-                  <>
-                    {' '}You&rsquo;ll pay <span className="font-bold text-white">{formatRupees(charge.collectedPaise)}</span>:{' '}
-                    {formatRupees(charge.amountPaise)} to your wallet + {formatRupees(charge.gstPaise)} GST.
-                  </>
-                )}
-              </p>
-            )}
           </div>
         )}
 
         {payError && <p className="mt-4 font-body text-[13px] text-red-400">{payError}</p>}
 
-        <button type="button" onClick={pay} disabled={!canPay} className="btn-primary w-full py-3.5 mt-6 disabled:opacity-50 disabled:hover:translate-y-0">
+        <button type="button" onClick={pay} disabled={!canPay} data-tour="pay" className="btn-primary w-full py-3.5 mt-6 disabled:opacity-50 disabled:hover:translate-y-0">
           {busy && <Loader2 size={18} className="mr-2 animate-spin" strokeWidth={2.5} />}
           {phase === 'creating' && 'Starting payment…'}
           {phase === 'awaiting' && 'Complete the payment…'}
