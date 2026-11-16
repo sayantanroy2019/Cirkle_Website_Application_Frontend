@@ -89,6 +89,30 @@
     0%, 100% { opacity: 0.55; }
     50%      { opacity: 1; }
   }
+
+  /* Wallet walkthrough (components/tour/WalletTour.jsx): the veil with a
+     cut-out is one huge box-shadow on the spotlight box; the glow is a ring
+     that scales and fades — transform and opacity only, so phones composite
+     it on the GPU. Nothing here runs unless a tour is active. */
+  .tour-spotlight {
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.68);
+    border: 2px solid var(--color-cirkle-yellow);
+  }
+  .tour-spotlight::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: inherit;
+    border: 2px solid var(--color-cirkle-yellow);
+    animation: tourRing 1.4s ease-out infinite;
+  }
+  @keyframes tourRing {
+    from { transform: scale(1);    opacity: 0.9; }
+    to   { transform: scale(1.06); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tour-spotlight::after { animation: none; opacity: 0.6; }
+  }
 }
 
 @layer components {

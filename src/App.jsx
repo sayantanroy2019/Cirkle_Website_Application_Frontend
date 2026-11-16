@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom'
 import { initMetaPixel, trackPageView } from './lib/metaPixel.js'
+import { useTourStore } from './store/tourStore.js'
 import Landing from './pages/onboarding/Landing.jsx'
 import PhoneEntry from './pages/onboarding/PhoneEntry.jsx'
 import OtpVerification from './pages/onboarding/OtpVerification.jsx'
@@ -18,7 +19,7 @@ import Walkthrough from './pages/onboarding/Walkthrough.jsx'
 import AppShell from './components/AppShell.jsx'
 import RequireAuth from './components/RequireAuth.jsx'
 import Feed from './pages/Feed.jsx'
-import MyGroups from './pages/MyGroups.jsx'
+// import MyGroups from './pages/MyGroups.jsx' // parked (16 Nov 2026) — the Wallet tab took its slot
 import MyTickets from './pages/MyTickets.jsx'
 import Profile from './pages/Profile.jsx'
 import CitySwitcher from './pages/CitySwitcher.jsx'
@@ -36,6 +37,20 @@ import WalletHistory from './pages/WalletHistory.jsx'
 import PrivacyPolicy from './pages/legal/PrivacyPolicy.jsx'
 import TermsOfUse from './pages/legal/TermsOfUse.jsx'
 import SafetyGuidelines from './pages/legal/SafetyGuidelines.jsx'
+
+// The wallet walkthrough's code is fetched only while a tour is active, so an
+// attendee who has done it (or never opens the wallet) downloads none of it.
+const WalletTour = lazy(() => import('./components/tour/WalletTour.jsx'))
+
+function WalletTourMount() {
+  const active = useTourStore((s) => s.active)
+  if (!active) return null
+  return (
+    <Suspense fallback={null}>
+      <WalletTour />
+    </Suspense>
+  )
+}
 
 // The Pixel's eyes on the SPA: init once (fires the first PageView), then
 // one PageView per route change — the base snippet alone would report a
@@ -107,7 +122,11 @@ function App() {
         }
       >
         <Route path="/feed" element={<Feed />} />
-        <Route path="/groups" element={<MyGroups />} />
+        {/* <Route path="/groups" element={<MyGroups />} /> — My Groups parked (16 Nov 2026) */}
+        {/* My Wallet (F&B Part 5) is a tab since 16 Nov 2026: the footer "Wallet"
+            (in My Groups' slot), the desktop top nav, the wallet icon in the
+            mobile top bar and the Profile pill all land here. */}
+        <Route path="/wallet" element={<Wallet />} />
         <Route path="/tickets" element={<MyTickets />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
@@ -118,8 +137,7 @@ function App() {
       <Route path="/events/:id/attendees" element={<RequireAuth><EventAttendees /></RequireAuth>} />
       <Route path="/events/:id/tickets" element={<RequireAuth><EventTickets /></RequireAuth>} />
       <Route path="/profile/edit" element={<RequireAuth><EditProfile /></RequireAuth>} />
-      {/* My Wallet (F&B Part 5) — the wallet icon in the top bar / on Profile. */}
-      <Route path="/wallet" element={<RequireAuth><Wallet /></RequireAuth>} />
+      {/* The wallet's sub-pages stay full-page, with a back arrow to the wallet. */}
       <Route path="/wallet/top-up" element={<RequireAuth><WalletTopUp /></RequireAuth>} />
       <Route path="/wallet/history" element={<RequireAuth><WalletHistory /></RequireAuth>} />
       {/* The wallet QR encodes cirkle.live/w/<token>. A human who scans it with
@@ -142,6 +160,7 @@ function App() {
       <Route path="/legal/terms" element={<TermsOfUse />} />
       <Route path="/legal/safety" element={<SafetyGuidelines />} />
     </Routes>
+    <WalletTourMount />
     </>
   )
 }
