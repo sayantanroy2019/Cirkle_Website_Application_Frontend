@@ -31,7 +31,8 @@ import EditProfile from './pages/EditProfile.jsx'
 import Checkout from './pages/Checkout.jsx'
 import PaymentSuccess from './pages/PaymentSuccess.jsx'
 import TicketDetail from './pages/TicketDetail.jsx'
-import Wallet from './pages/Wallet.jsx'
+import WalletSwitch from './pages/WalletSwitch.jsx'
+import EventWalletOnly from './components/EventWalletOnly.jsx'
 import WalletTopUp from './pages/WalletTopUp.jsx'
 import WalletHistory from './pages/WalletHistory.jsx'
 import MyPlans from './pages/plans/MyPlans.jsx'
@@ -138,8 +139,9 @@ function App() {
         {/* <Route path="/groups" element={<MyGroups />} /> — My Groups parked (16 Nov 2026) */}
         {/* My Wallet (F&B Part 5) is a tab since 16 Nov 2026: the footer "Wallet"
             (in My Groups' slot), the desktop top nav, the wallet icon in the
-            mobile top bar and the Profile pill all land here. */}
-        <Route path="/wallet" element={<Wallet />} />
+            mobile top bar and the Profile pill all land here. Since Walletshops
+            (Dec 2026) the tab renders whichever system the admin switch points at. */}
+        <Route path="/wallet" element={<WalletSwitch />} />
         {/* My Plans (PLANS.md §4) is a tab since slice 1 (Dec 2026); My Tickets
             keeps its page, reached from a row on Profile. */}
         <Route path="/plans" element={<MyPlans />} />
@@ -171,8 +173,8 @@ function App() {
       <Route path="/events/:id/tickets" element={<RequireAuth><EventTickets /></RequireAuth>} />
       <Route path="/profile/edit" element={<RequireAuth><EditProfile /></RequireAuth>} />
       {/* The wallet's sub-pages stay full-page, with a back arrow to the wallet. */}
-      <Route path="/wallet/top-up" element={<RequireAuth><WalletTopUp /></RequireAuth>} />
-      <Route path="/wallet/history" element={<RequireAuth><WalletHistory /></RequireAuth>} />
+      <Route path="/wallet/top-up" element={<RequireAuth><EventWalletOnly><WalletTopUp /></EventWalletOnly></RequireAuth>} />
+      <Route path="/wallet/history" element={<RequireAuth><EventWalletOnly><WalletHistory /></EventWalletOnly></RequireAuth>} />
       {/* The wallet QR encodes cirkle.live/w/<token>. A human who scans it with
           a phone camera lands on their wallet after the normal login; the token
           itself grants nothing and is never read here. */}
