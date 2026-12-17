@@ -44,6 +44,35 @@ function EventStrip({ event }) {
   )
 }
 
+// The plan's strip (PLANS.md §5.2, decision 52): in place of the event
+// strip on a card for someone going to a plan — the poster or a paid member.
+function PlanStrip({ plan }) {
+  return (
+    <div className="mx-5 mt-4 flex items-center gap-3 rounded-[14px] bg-cirkle-input border border-cirkle-yellow/40 p-3.5">
+      <span className="w-10 h-10 shrink-0 rounded-full bg-cirkle-yellow flex items-center justify-center">
+        <CalendarDays size={18} className="text-cirkle-text-dark" strokeWidth={2} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-body text-[10.5px] font-bold uppercase tracking-[.14em] text-cirkle-yellow">
+          {plan.role === 'poster' ? 'Posted a plan' : 'Going to a plan'}
+        </p>
+        <p className="font-body text-[15px] font-semibold text-white truncate">{plan.name}</p>
+        <div className="mt-0.5 flex items-center gap-1.5 font-body text-[12.5px] text-cirkle-text-muted">
+          <CalendarDays size={13} className="shrink-0" strokeWidth={2} />
+          <span className="truncate">{formatEventDay(plan.startsAt)}</span>
+          <span className="text-cirkle-border-card">·</span>
+          <MapPin size={13} className="shrink-0" strokeWidth={2} />
+          <span className="truncate">{plan.venueName}</span>
+        </div>
+        <div className="mt-1 flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-cirkle-yellow" />
+          <span className="font-body text-[13px] font-bold text-cirkle-yellow">{plan.goingCount} going</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function PhotoHero({ person, photoIndex, onTapLeft, onTapRight, onImageError }) {
   const photos = person.photos ?? []
   const total = Math.max(photos.length, 1)
@@ -92,7 +121,7 @@ function PhotoHero({ person, photoIndex, onTapLeft, onTapRight, onImageError }) 
 // One person's scrollable profile. `scrollable` false is used for the peek card
 // behind the deck (no scroll, no photo taps).
 function ProfileCard({ card, photoIndex = 0, onTapLeft, onTapRight, onImageError, scrollRef, scrollable = true }) {
-  const { person, event } = card
+  const { person, event, plan } = card
   return (
     <div
       ref={scrollRef}
@@ -111,7 +140,7 @@ function ProfileCard({ card, photoIndex = 0, onTapLeft, onTapRight, onImageError
           {person.firstName}, {person.age}
         </h2>
 
-        <EventStrip event={event} />
+        {plan ? <PlanStrip plan={plan} /> : <EventStrip event={event} />}
 
         {person.tagline && (
           <p className="px-5 pt-4 font-body text-[16px] text-cirkle-text-light leading-[1.6]">
@@ -161,9 +190,9 @@ function EmptyState() {
       <span className="w-16 h-16 rounded-full bg-cirkle-chip flex items-center justify-center">
         <Sparkles size={30} className="text-cirkle-yellow" strokeWidth={2} />
       </span>
-      <h2 className="mt-6 font-display text-section-md text-white uppercase">No vibes yet</h2>
+      <h2 className="mt-6 font-display text-section-md text-white uppercase">No plans yet</h2>
       <p className="mt-2 font-body text-[15px] text-cirkle-text-muted max-w-[320px]">
-        Grab a ticket to an event and you'll show up here for others to find.
+        Post a plan or grab a ticket to an event and you'll show up here for others to find.
       </p>
     </div>
   )
@@ -248,7 +277,9 @@ export function VibesTab() {
 
   const card = cards[clampedIndex]
   const nextCard = cards[clampedIndex + 1]
-  const { person, event } = card
+  const { person } = card
+  // Join me opens the plan page for a plan card, the event page otherwise (§5.2).
+  const joinMeTo = card.plan ? `/plans/${card.plan.id}` : `/events/${card.event.id}`
   const photoCount = person.photos?.length ?? 0
   const tapLeft = () => setPhotoIndex((i) => Math.max(0, i - 1))
   const tapRight = () => setPhotoIndex((i) => Math.min(photoCount - 1, i + 1))
@@ -281,7 +312,7 @@ export function VibesTab() {
       {/* Join me — floating bottom-right */}
       <button
         type="button"
-        onClick={() => navigate(`/events/${event.id}`)}
+        onClick={() => navigate(joinMeTo)}
         className="absolute bottom-4 right-4 z-20 btn-primary rounded-full px-6 py-3.5 text-[15px] font-bold shadow-lg shadow-black/40"
       >
         Join me

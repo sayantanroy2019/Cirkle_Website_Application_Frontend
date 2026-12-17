@@ -7,6 +7,7 @@ import { useOnboarding } from './onboardingStore.js'
 import { useGateStore } from './gateStore.js'
 import { useWalletStore } from './walletStore.js'
 import { useTourStore } from './tourStore.js'
+import { usePlansStore } from './plansStore.js'
 import { clearCompletionReturn, clearRedirect } from '../lib/redirect.js'
 import { clearCachedTickets } from '../lib/ticketCache.js'
 
@@ -21,6 +22,7 @@ export function resetUserStores() {
   useGateStore.getState().reset()
   useWalletStore.getState().reset()
   useTourStore.getState().reset() // a half-done tour must not follow the next account
+  usePlansStore.getState().reset() // a half-typed plan must not follow the next account
 }
 
 /**

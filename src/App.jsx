@@ -34,6 +34,19 @@ import TicketDetail from './pages/TicketDetail.jsx'
 import Wallet from './pages/Wallet.jsx'
 import WalletTopUp from './pages/WalletTopUp.jsx'
 import WalletHistory from './pages/WalletHistory.jsx'
+import MyPlans from './pages/plans/MyPlans.jsx'
+import PostPlanVenue from './pages/plans/PostPlanVenue.jsx'
+import PostPlanDetails from './pages/plans/PostPlanDetails.jsx'
+import PostPlanPay from './pages/plans/PostPlanPay.jsx'
+import PostPlanSuccess from './pages/plans/PostPlanSuccess.jsx'
+import PlanDetail from './pages/plans/PlanDetail.jsx'
+import EditPlan from './pages/plans/EditPlan.jsx'
+import JoinPlan from './pages/plans/JoinPlan.jsx'
+import JoinPlanSuccess from './pages/plans/JoinPlanSuccess.jsx'
+import PlanPass from './pages/plans/PlanPass.jsx'
+import Requests from './pages/plans/Requests.jsx'
+import PayBill from './pages/plans/PayBill.jsx'
+import BillPaid from './pages/plans/BillPaid.jsx'
 import PrivacyPolicy from './pages/legal/PrivacyPolicy.jsx'
 import TermsOfUse from './pages/legal/TermsOfUse.jsx'
 import SafetyGuidelines from './pages/legal/SafetyGuidelines.jsx'
@@ -127,9 +140,29 @@ function App() {
             (in My Groups' slot), the desktop top nav, the wallet icon in the
             mobile top bar and the Profile pill all land here. */}
         <Route path="/wallet" element={<Wallet />} />
+        {/* My Plans (PLANS.md §4) is a tab since slice 1 (Dec 2026); My Tickets
+            keeps its page, reached from a row on Profile. */}
+        <Route path="/plans" element={<MyPlans />} />
         <Route path="/tickets" element={<MyTickets />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
+      {/* Plans — full-page screens with their own back header (PLANS.md §4.3, §6).
+          /plans/new/* is static so it never parses as a plan id. */}
+      <Route path="/plans/new" element={<RequireAuth><PostPlanVenue /></RequireAuth>} />
+      <Route path="/plans/new/details" element={<RequireAuth><PostPlanDetails /></RequireAuth>} />
+      <Route path="/plans/new/pay" element={<RequireAuth><PostPlanPay /></RequireAuth>} />
+      <Route path="/plans/new/live/:id" element={<RequireAuth><PostPlanSuccess /></RequireAuth>} />
+      {/* The Requests page (PLANS.md §8): static, so it never parses as a plan id. */}
+      <Route path="/plans/requests" element={<RequireAuth><Requests /></RequireAuth>} />
+      {/* Deep-link target from the WhatsApp "your plan is live" message. */}
+      <Route path="/plans/:id" element={<RequireAuth><PlanDetail /></RequireAuth>} />
+      <Route path="/plans/:id/edit" element={<RequireAuth><EditPlan /></RequireAuth>} />
+      {/* Slice 2: joining (§7.1) and the pass (§7.4). */}
+      <Route path="/plans/:id/join" element={<RequireAuth><JoinPlan /></RequireAuth>} />
+      <Route path="/plans/:id/joined" element={<RequireAuth><JoinPlanSuccess /></RequireAuth>} />
+      <Route path="/plans/:id/pass" element={<RequireAuth><PlanPass /></RequireAuth>} />
+      <Route path="/plans/:id/bill" element={<RequireAuth><PayBill /></RequireAuth>} />
+      <Route path="/plans/:id/bill/paid" element={<RequireAuth><BillPaid /></RequireAuth>} />
       <Route path="/city" element={<RequireAuth><CitySwitcher /></RequireAuth>} />
       <Route path="/events/:id" element={<RequireAuth><EventDetail /></RequireAuth>} />
       {/* Short share link: cirkle.live/e/<code> → resolves and lands on the event. */}
