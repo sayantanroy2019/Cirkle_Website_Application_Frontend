@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, Pencil, Eye, CalendarDays, Wallet, Lock, LockOpen, RefreshCw } from 'lucide-react'
+import { ChevronRight, Pencil, Eye, CalendarDays, Wallet, Lock, LockOpen, RefreshCw, Ticket } from 'lucide-react'
 import { useAuthStore } from '../store/authStore.js'
 import { useProfileStore } from '../store/profileStore.js'
 import { useGateStore } from '../store/gateStore.js'
@@ -112,6 +112,28 @@ function WalletSecuritySection({ summary, onLock, onNewQr }) {
           description="The old QR stops working at once. The new one comes to your WhatsApp. Up to 3 a day."
           onClick={onNewQr}
           disabled={!ready}
+        />
+      </div>
+    </div>
+  )
+}
+
+// My Tickets moved here from the footer when My Plans took its tab (Plans
+// slice 1, Dec 2026). The page itself is unchanged; this row is the way in.
+// Highlighted for now so regulars find it in its new home.
+function TicketsSection({ onOpen }) {
+  return (
+    <div className="mt-6">
+      <p className="px-4 mb-2 flex items-center gap-2 font-body text-label uppercase font-bold text-cirkle-text-muted">
+        Tickets
+        <span className="px-2 py-0.5 rounded-full bg-cirkle-yellow text-cirkle-text-dark text-[10px] tracking-[.06em]">New here</span>
+      </p>
+      <div className="rounded-card bg-cirkle-card border border-cirkle-yellow overflow-hidden">
+        <WalletSecurityRow
+          icon={Ticket}
+          title="My tickets"
+          description="Event tickets and entry QRs. Same page as before."
+          onClick={onOpen}
         />
       </div>
     </div>
@@ -361,6 +383,7 @@ export function Profile() {
       )}
 
       <WalletSecuritySection summary={walletSummary} onLock={() => setWalletDialog('lock')} onNewQr={() => setWalletDialog('newqr')} />
+      <TicketsSection onOpen={() => navigate('/tickets')} />
       <SettingsSection title="Help and support" rows={HELP_ROWS} onRow={handleRow} />
       <SettingsSection title="Legal" rows={LEGAL_ROWS} onRow={handleRow} />
 

@@ -6,7 +6,10 @@ import { useCityStore } from '../store/cityStore.js'
 import { useEventsStore } from '../store/eventsStore.js'
 
 const TABS = [
-  { id: 'vibes', label: 'Vibes' },
+  // "Plans" since Plans slice 2 (PLANS.md §2.2): the same deck of people,
+  // now going to plans as well as events. The id stays 'vibes' so old links
+  // and the store keep working.
+  { id: 'vibes', label: 'Plans' },
   { id: 'events', label: 'Events' },
 ]
 

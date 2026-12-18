@@ -46,7 +46,7 @@ describe('VibesTab', () => {
   it('shows the empty state when nobody is going anywhere', async () => {
     render(<VibesTab />)
     await act(async () => resolveFeed({ cards: [] }))
-    expect(await screen.findByText('No vibes yet')).toBeInTheDocument()
+    expect(await screen.findByText('No plans yet')).toBeInTheDocument()
   })
 
   it('renders the first person with their event, and peeks the next card behind', async () => {
@@ -79,6 +79,23 @@ describe('VibesTab', () => {
     await screen.findByText('Priya, 24')
     await userEvent.setup().click(screen.getByRole('button', { name: 'Join me' }))
     expect(navigate).toHaveBeenCalledWith('/events/ev1')
+  })
+
+  it('a plan card shows the plan strip, and "Join me" opens the plan page (PLANS.md §5.2)', async () => {
+    const planCard = {
+      kind: 'plan',
+      person: { id: 'p9', firstName: 'Arjun', age: 28, photos: [], tagline: '', lifestyleTags: [] },
+      plan: { id: 'pl1', name: 'Sunday brunch', startsAt: '2026-12-21T07:30:00.000Z', venueName: 'Blue Tokai', venueArea: 'Saket', goingCount: 5, role: 'poster', accessType: 'open' },
+    }
+    render(<VibesTab />)
+    await act(async () => resolveFeed({ cards: [planCard, ...CARDS] }))
+    expect(await screen.findByText('Arjun, 28')).toBeInTheDocument()
+    expect(screen.getByText('Posted a plan')).toBeInTheDocument()
+    expect(screen.getByText('Sunday brunch')).toBeInTheDocument()
+    expect(screen.getByText('Blue Tokai')).toBeInTheDocument()
+    expect(screen.getByText('5 going')).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Join me' }))
+    expect(navigate).toHaveBeenCalledWith('/plans/pl1')
   })
 
   it('fetches the feed once per session — not on every swipe, not on remount', async () => {
