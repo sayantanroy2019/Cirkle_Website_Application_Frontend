@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { MapPin, ChevronDown, Wallet } from 'lucide-react'
+import { MapPin, ChevronDown, Wallet, LogIn } from 'lucide-react'
 import { useActiveCity } from '../store/cityStore.js'
 import { useWalletStore } from '../store/walletStore.js'
+import { useAuthStore } from '../store/authStore.js'
+import { useLogIn } from '../lib/login.js'
 import { NAV_ITEMS } from './navItems.js'
 import BottomNav from './BottomNav.jsx'
 import Logo from './Logo.jsx'
@@ -37,18 +39,37 @@ function WalletButton({ onClick }) {
   )
 }
 
+/** A guest's door in (PUBLIC-BROWSING.md) — shown where a member's wallet sits. */
+function LogInButton({ onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-cirkle-yellow text-cirkle-text-dark font-body text-[13px] font-bold transition-all duration-200 hover:bg-cirkle-yellow-hover"
+    >
+      <LogIn size={14} strokeWidth={2.25} />
+      Log in
+    </button>
+  )
+}
+
 export function AppShell() {
   const navigate = useNavigate()
   const { activeCityName } = useActiveCity()
   const openCitySwitcher = () => navigate('/city')
   const openWallet = () => navigate('/wallet')
+  // The shell is open to guests (PUBLIC-BROWSING.md): same tabs, a Log in
+  // button in the wallet's place, and nothing fetched that needs a session.
+  const token = useAuthStore((s) => s.token)
+  const logIn = useLogIn()
 
   // Warm the wallet cache the moment the app opens after login, so My Wallet
-  // and its screens render instantly when tapped (F&B Part 5).
+  // and its screens render instantly when tapped (F&B Part 5). A guest has
+  // no wallet to warm.
   const prefetchWallet = useWalletStore((s) => s.prefetch)
   useEffect(() => {
-    prefetchWallet()
-  }, [prefetchWallet])
+    if (token) prefetchWallet()
+  }, [token, prefetchWallet])
 
   return (
     // Full-height flex column: header / scrolling main / (tab bar) / bottom nav.
@@ -79,7 +100,8 @@ export function AppShell() {
               </NavLink>
             ))}
           </nav>
-          <div className="justify-self-end">
+          <div className="justify-self-end flex items-center gap-2">
+            {!token && <LogInButton onClick={() => logIn()} />}
             <LocationPill cityName={activeCityName} onClick={openCitySwitcher} />
           </div>
         </div>
@@ -88,7 +110,7 @@ export function AppShell() {
         <div className="md:hidden flex items-center justify-between px-4 h-14">
           <Logo />
           <div className="flex items-center gap-2">
-            <WalletButton onClick={openWallet} />
+            {token ? <WalletButton onClick={openWallet} /> : <LogInButton onClick={() => logIn()} />}
             <LocationPill cityName={activeCityName} onClick={openCitySwitcher} />
           </div>
         </div>

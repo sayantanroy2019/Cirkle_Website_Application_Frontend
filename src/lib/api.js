@@ -68,6 +68,11 @@ function errorMessage(err) {
 // Generic on purpose: every authenticated screen gets this, so no screen needs
 // its own 401 handling and none can be forgotten.
 function handleExpiredSession() {
+  // A guest's call that 401s is not an expired session — there was none
+  // (PUBLIC-BROWSING.md). Recording a redirect here would also pin the
+  // wrong destination (first write wins) for the log-in they do later from,
+  // say, Buy ticket.
+  if (!useAuthStore.getState().token) return
   const { pathname, search } = window.location
   // Already at the front door — capturing it would make signing in loop back
   // to the sign-in screen.

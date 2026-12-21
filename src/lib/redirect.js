@@ -39,6 +39,24 @@ export function rememberRedirect(path) {
 }
 
 /**
+ * Latest write wins — for an EXPLICIT tap (a guest's Log in button, Buy
+ * ticket while browsing; PUBLIC-BROWSING.md). Each tap is a fresh
+ * declaration of where to come back to, so a Log in from the shell a minute
+ * ago must not pin the return to the home page once the person has tapped
+ * Buy ticket on an event. rememberRedirect's first-write-wins is for the
+ * guard bounce, where the first URL IS the intent; this is for the tap,
+ * where the last one is. Same key, so one consumeRedirect() serves both.
+ */
+export function setRedirect(path) {
+  if (!isSafeInternalPath(path)) return
+  try {
+    sessionStorage.setItem(KEY, path)
+  } catch {
+    /* private mode / storage disabled — the deep link degrades to landing on Home */
+  }
+}
+
+/**
  * Reads and clears in one step. Consuming exactly once matters: a value left
  * behind means the next ordinary sign-in, days later, teleports the user to a
  * stale ticket instead of Home.

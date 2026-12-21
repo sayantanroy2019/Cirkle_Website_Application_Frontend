@@ -22,6 +22,8 @@ import {
 } from '../lib/eventGate.js'
 import { useBackOr } from '../lib/navigation.js'
 import { useGateStore } from '../store/gateStore.js'
+import { useAuthStore } from '../store/authStore.js'
+import { setRedirect } from '../lib/redirect.js'
 import CompleteProfileDialog from '../components/CompleteProfileDialog.jsx'
 import PromoPopupDialog from '../components/PromoPopupDialog.jsx'
 import { isPromoSeen, markPromoSeen, rememberPromoCode } from '../lib/promo.js'
@@ -499,10 +501,35 @@ function attendeeSummary(people, total) {
   return `${list} and ${others} other${others === 1 ? '' : 's'}`
 }
 
-function EventWhosGoing({ people, total, profileRequired, onCreateProfile, onSeeAll, onSelect }) {
+function EventWhosGoing({ people, total, loginRequired, profileRequired, onLogIn, onCreateProfile, onSeeAll, onSelect }) {
   const visible = people.slice(0, 4)
   const overflow = total - visible.length
   const summary = attendeeSummary(people, total)
+
+  // A guest (PUBLIC-BROWSING.md): the count stays — social proof — and the
+  // people wait for a login. One gate ahead of the profile gate below, in
+  // the same shape.
+  if (loginRequired) {
+    return (
+      <section className="bg-cirkle-black px-4 pt-5 pb-4">
+        <h3 className="font-body text-[20px] font-bold text-white mb-1">Who's Going</h3>
+        <p className="font-body text-[13px] font-normal text-cirkle-text-muted mb-3">
+          {total === 0 ? 'Nobody has booked yet' : `${total} attending`}
+        </p>
+        {total > 0 && (
+          <div className="rounded-[14px] bg-cirkle-card border border-cirkle-border-card p-4">
+            <p className="font-body text-[14px] text-cirkle-text-light leading-relaxed">
+              Log in to see who's going — people on Cirkle only appear to members.
+            </p>
+            <button type="button" onClick={onLogIn} className="btn-primary px-6 py-2.5 mt-3 text-[14px]">
+              Log in
+            </button>
+          </div>
+        )}
+        <hr className="border-cirkle-border mt-5" />
+      </section>
+    )
+  }
 
   // Deferred onboarding: the count stays (social proof), the people appear
   // only to members — same reciprocity rule as the Vibes feed.
@@ -647,6 +674,9 @@ export function EventDetail() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const resumeIntent = searchParams.get('resume')
+  // A guest reads this page (PUBLIC-BROWSING.md); the actions below send
+  // them to log in and come back here to finish what they tapped.
+  const token = useAuthStore((s) => s.token)
   // A shared link opens this page as the first entry in a fresh tab; back
   // then lands on the feed instead of leaving the app.
   const goBack = useBackOr('/feed')
@@ -677,6 +707,8 @@ export function EventDetail() {
   // Deferred onboarding: the server keeps the count but hides the people
   // from an incomplete profile.
   const [attendeesGated, setAttendeesGated] = useState(false)
+  // Public browsing: a guest gets the count and a log-in prompt for the people.
+  const [attendeesLoginGated, setAttendeesLoginGated] = useState(false)
   // The organizer's social-proof threshold: below it the whole Who's Going
   // section is hidden (server decides via whosGoingHidden).
   const [whosGoingHidden, setWhosGoingHidden] = useState(false)
@@ -723,6 +755,7 @@ export function EventDetail() {
         setAttendees(res.data)
         setAttendeeTotal(res.total)
         setAttendeesGated(Boolean(res.profileRequired))
+        setAttendeesLoginGated(Boolean(res.loginRequired))
         setWhosGoingHidden(Boolean(res.whosGoingHidden))
       })
       .catch(() => {
@@ -750,6 +783,13 @@ export function EventDetail() {
     if (isRequestingInvite) return
     setIsRequestingInvite(true)
     try {
+      // A guest (PUBLIC-BROWSING.md): log in first, and come back to this
+      // very action — the resume param replays the tap once signed in.
+      if (!token) {
+        setRedirect(`/events/${id}?resume=invite`)
+        navigate('/phone')
+        return
+      }
       // Deferred-onboarding gate first: the organizer decides by looking at
       // a profile, so there must be one to look at. The server 403s
       // (profile_incomplete) regardless — this just asks nicely first.
@@ -813,6 +853,13 @@ export function EventDetail() {
   // it was collected with the request, so only handles are checked here.
   // Checkout keeps the server's 403 as the authoritative fallback.
   const handleChooseTicket = async () => {
+    // A guest (PUBLIC-BROWSING.md): log in first, and come back to this
+    // very action — the resume param replays the tap once signed in.
+    if (!token) {
+      setRedirect(`/events/${id}?resume=buy`)
+      navigate('/phone')
+      return
+    }
     // Deferred-onboarding gate first — tickets belong to member profiles.
     const { profileComplete } = await useGateStore.getState().ensureKnown()
     if (!profileComplete) {
@@ -923,7 +970,12 @@ export function EventDetail() {
               <EventWhosGoing
                 people={attendees}
                 total={attendeeTotal}
+                loginRequired={attendeesLoginGated}
                 profileRequired={attendeesGated}
+                onLogIn={() => {
+                  setRedirect(`/events/${id}`)
+                  navigate('/phone')
+                }}
                 onCreateProfile={() => setProfileGate({ intent: 'people' })}
                 onSeeAll={() => navigate(`/events/${id}/attendees`)}
                 onSelect={setSelectedPerson}

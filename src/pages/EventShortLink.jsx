@@ -10,8 +10,9 @@ import { api, ApiError } from '../lib/api.js'
  * canonical /events/:id route (which the whole app is keyed on). The hop is
  * invisible — the recipient just lands on the event.
  *
- * Auth-gated like /events/:id, so a logged-out visitor is captured at /e/code,
- * signs in, returns here, and then continues to the event.
+ * Open to guests like /events/:id (PUBLIC-BROWSING.md): a shared link lands a
+ * stranger on the event itself, and the event page asks for the login only
+ * when they act.
  */
 export function EventShortLink() {
   const { code } = useParams()

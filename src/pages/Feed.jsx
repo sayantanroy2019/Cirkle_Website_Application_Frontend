@@ -4,6 +4,7 @@ import VibesTab from '../components/home/VibesTab.jsx'
 import EventsTab from '../components/home/EventsTab.jsx'
 import { useCityStore } from '../store/cityStore.js'
 import { useEventsStore } from '../store/eventsStore.js'
+import { useAuthStore } from '../store/authStore.js'
 
 const TABS = [
   // "Plans" since Plans slice 2 (PLANS.md §2.2): the same deck of people,
@@ -17,8 +18,17 @@ export function Feed() {
   // Keep the active sub-tab in the URL so returning here (e.g. back from an
   // event detail) restores the tab the user was on instead of resetting.
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = searchParams.get('tab') === 'events' ? 'events' : 'vibes'
-  const setTab = (id) => setSearchParams(id === 'vibes' ? {} : { tab: id }, { replace: true })
+  // A member lands on Plans. A guest (PUBLIC-BROWSING.md) lands on Events —
+  // the Plans tab is a wall for them — and can still open it deliberately
+  // with ?tab=plans. Each side's default is the bare /feed.
+  const token = useAuthStore((s) => s.token)
+  const requested = searchParams.get('tab')
+  const tab =
+    requested === 'events' ? 'events' : requested === 'plans' ? 'vibes' : token ? 'vibes' : 'events'
+  const setTab = (id) => {
+    const isDefault = token ? id === 'vibes' : id === 'events'
+    setSearchParams(isDefault ? {} : { tab: id === 'vibes' ? 'plans' : 'events' }, { replace: true })
+  }
 
   // Prefetch events in the background so the Events tab is ready when tapped.
   const activeCityId = useCityStore((s) => s.activeCityId)
