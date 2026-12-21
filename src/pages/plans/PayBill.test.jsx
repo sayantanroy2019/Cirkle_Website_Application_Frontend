@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 // Pay bill (PLANS.md §7.5): the bill the venue entered and what is left,
 // the amount defaulting to what is left, the discount locked until every
 // pass is scanned and applied with one tap once unlocked, the Razorpay
-// round trip to the Bill paid page.
+// round trip to the Payments page.
 
 const getPlan = vi.fn()
 const getPlanBill = vi.fn()
@@ -34,7 +34,6 @@ vi.mock('../../store/profileStore.js', () => ({ useProfileStore: (sel) => sel({ 
 
 import { usePlansStore } from '../../store/plansStore.js'
 import { PayBill } from './PayBill.jsx'
-import { BillPaid } from './BillPaid.jsx'
 
 const plan = { id: 'p1', name: 'Sunday brunch', venue: { id: 'v1', name: 'Blue Tokai', area: 'Saket' }, city: { id: 'del', name: 'Delhi' }, headcount: 5, viewer: { hasPass: true } }
 const passes = [
@@ -54,7 +53,7 @@ function renderPage() {
       <Routes>
         <Route path="/plans/:id" element={<p>PLAN PAGE</p>} />
         <Route path="/plans/:id/bill" element={<PayBill />} />
-        <Route path="/plans/:id/bill/paid" element={<BillPaid />} />
+        <Route path="/plans/:id/payments" element={<p>PAYMENTS PAGE</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -97,10 +96,7 @@ describe('Pay bill', () => {
     expect(screen.getByText('− ₹400')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Pay ₹1,600' }))
     await waitFor(() => expect(payBill).toHaveBeenCalledWith('p1', { amountPaise: 200000, applyDiscount: true }))
-    expect(await screen.findByRole('heading', { name: 'Bill paid' })).toBeInTheDocument()
-    expect(screen.getByText('₹1,600')).toBeInTheDocument()
-    expect(screen.getByText('Saved with the 20% group discount')).toBeInTheDocument()
-    expect(screen.getByText('Nothing — all paid')).toBeInTheDocument()
+    expect(await screen.findByText('PAYMENTS PAGE')).toBeInTheDocument()   // the figures are the Payments page's own tests
     expect(screen.queryByRole('button', { name: 'Pay more' })).not.toBeInTheDocument()
   })
 

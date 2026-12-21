@@ -76,7 +76,7 @@ export function PayBill() {
 
   const paid = (payment, freshBill) => {
     setBill(freshBill)
-    navigate(`/plans/${id}/bill/paid`, { replace: true, state: { payment, bill: freshBill, planName: plan?.name, venueName: plan?.venue?.name } })
+    navigate(`/plans/${id}/payments`, { replace: true, state: { payment, bill: freshBill } })
   }
 
   const pay = async () => {

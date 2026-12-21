@@ -12,6 +12,7 @@ import { useProfileStore } from '../../store/profileStore.js'
 import PlanScreen from '../../components/plans/PlanScreen.jsx'
 import PlanCard from '../../components/plans/PlanCard.jsx'
 import CompleteProfileDialog from '../../components/CompleteProfileDialog.jsx'
+import PilotWaitlistDialog from '../../components/plans/PilotWaitlistDialog.jsx'
 import { POST_GATE_MESSAGE } from './MyPlans.jsx'
 
 /**
@@ -45,6 +46,7 @@ export function PostPlanPay() {
   const [payError, setPayError] = useState('')
   const [cancelled, setCancelled] = useState(false)
   const [profileGateOpen, setProfileGateOpen] = useState(false)
+  const [waitlist, setWaitlist] = useState(null)
   const [pendingPlanId, setPendingPlanId] = useState(null)
 
   useEffect(() => {
@@ -95,6 +97,8 @@ export function PostPlanPay() {
     } catch (err) {
       setPhase('idle')
       if (err instanceof ApiError && err.code === 'profile_incomplete') { setProfileGateOpen(true); return }
+      // The pilot (PLANS.md §15): not on the list. The popup, then back to My Plans.
+      if (err instanceof ApiError && err.code === 'pilot_waitlist') { setWaitlist({ alreadyWaitlisted: Boolean(err.data?.alreadyWaitlisted) }); return }
       if (err instanceof ApiError && err.code === 'invalid_plan') {
         setPayError(`${err.message} Edit the details and try again.`)
         return
@@ -205,6 +209,9 @@ export function PostPlanPay() {
 
       {profileGateOpen && (
         <CompleteProfileDialog message={POST_GATE_MESSAGE} returnTo="/plans/new/pay" onCancel={() => setProfileGateOpen(false)} />
+      )}
+      {waitlist && (
+        <PilotWaitlistDialog alreadyWaitlisted={waitlist.alreadyWaitlisted} onClose={() => navigate('/plans')} />
       )}
     </PlanScreen>
   )

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, MapPin, ChevronRight, Check } from 'lucide-react'
 import { usePlansStore } from '../../store/plansStore.js'
+import { checkPostAccess } from '../../lib/plans.js'
 import PlanScreen from '../../components/plans/PlanScreen.jsx'
+import PilotWaitlistDialog from '../../components/plans/PilotWaitlistDialog.jsx'
 
 /**
  * Post a plan · step 1 of 3 (PLANS.md §4.3, decisions 35–36): pick the
@@ -19,10 +21,22 @@ export function PostPlanVenue() {
   const setDraft = usePlansStore((s) => s.setDraft)
   const clearDraft = usePlansStore((s) => s.clearDraft)
   const [q, setQ] = useState('')
+  const [waitlist, setWaitlist] = useState(null)
 
   useEffect(() => {
     fetchVenues({ force: true })
   }, [fetchVenues])
+
+  // The pilot (PLANS.md §15): My Plans checks before sending anyone here, but a
+  // deep link or a stale tab arrives unchecked. A failed check lets the flow
+  // continue — the server refuses at pay time.
+  useEffect(() => {
+    let active = true
+    checkPostAccess()
+      .then((access) => { if (active && access.allowed === false) setWaitlist({ alreadyWaitlisted: Boolean(access.alreadyWaitlisted) }) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
 
   const groups = useMemo(() => {
     if (!venues) return []
@@ -52,6 +66,7 @@ export function PostPlanVenue() {
 
   return (
     <PlanScreen title="Post a plan" onBack={leave}>
+      {waitlist && <PilotWaitlistDialog alreadyWaitlisted={waitlist.alreadyWaitlisted} onClose={leave} />}
       <div className="px-6 pt-4 pb-6">
         <p className="font-body text-label font-bold uppercase tracking-[.12em] text-cirkle-text-muted">Step 1 of 3 · Venue</p>
 

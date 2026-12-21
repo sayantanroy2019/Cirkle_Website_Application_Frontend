@@ -32,7 +32,13 @@ export function venuesTeaserLine(venues) {
 export const getPlanSettings = () => api.get('/plans/settings')
 /** → { quote: { people, tokenPaise, gstPercentage, basePricePaise, gstPaise, totalPaise } } */
 export const quotePosting = (partySize) => api.get(`/plans/quote?partySize=${partySize}`)
-/** Step 3: draft + Razorpay order. → { plan, order } ; 400 { error:'invalid_plan', fields } ; 403 profile_incomplete */
+/**
+ * The tap on Post a plan (PLANS.md §15, the pilot): may this user post?
+ * → { allowed: true, mode } or { allowed: false, mode, reason: 'pilot_waitlist', alreadyWaitlisted }.
+ * The server records the tap when the answer is no.
+ */
+export const checkPostAccess = () => api.post('/plans/post-access')
+/** Step 3: draft + Razorpay order. → { plan, order } ; 400 { error:'invalid_plan', fields } ; 403 profile_incomplete | pilot_waitlist */
 export const createPlan = (body) => api.post('/plans', body)
 /** The Checkout handler's relay. → { plan } */
 export const verifyPlanPayment = (planId, { razorpay_order_id, razorpay_payment_id, razorpay_signature }) =>
@@ -246,6 +252,21 @@ export function formatPlanWhen(startsAt) {
 export function formatPlanTime(iso) {
   return timeFmt.format(new Date(iso)).toLowerCase()
 }
+
+const clockFmt = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+/** "9:42:10 pm" — with seconds, for "updated at" lines people compare across phones. */
+export function formatClock(date) {
+  return clockFmt.format(date).toLowerCase()
+}
+
+/**
+ * The proof QR on the Payments page (PLANS.md §7.5): the venue scans it with
+ * its Cirkle app, which then shows the bill's status from Cirkle's records.
+ * It carries only the plan id — the venue app fetches the truth; the code
+ * itself proves nothing and cannot be forged into proving anything.
+ */
+export const BILL_PROOF_KIND = 'plan-bill'
+export const billProofPayload = (planId) => JSON.stringify({ v: 1, k: BILL_PROOF_KIND, p: planId })
 
 /** The percent a group of `people` earns on a ladder; 0 when no tier is reached. */
 export function tierFor(tiers, people) {

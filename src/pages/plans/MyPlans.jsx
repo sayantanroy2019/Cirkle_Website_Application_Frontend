@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Plus, CalendarPlus, Inbox, ChevronRight } from 'lucide-react'
 import { ApiError } from '../../lib/api.js'
-import { listMyPlans } from '../../lib/plans.js'
+import { listMyPlans, checkPostAccess } from '../../lib/plans.js'
 import { usePlansStore } from '../../store/plansStore.js'
 import { useGateStore } from '../../store/gateStore.js'
 import PlanCard from '../../components/plans/PlanCard.jsx'
 import CompleteProfileDialog from '../../components/CompleteProfileDialog.jsx'
+import PilotWaitlistDialog from '../../components/plans/PilotWaitlistDialog.jsx'
 
 /**
  * My Plans (PLANS.md §4): the plans this user posted and, from slice 2, the
@@ -53,6 +54,7 @@ export function MyPlans() {
   // body itself.
   const [result, setResult] = useState({ key: null, plans: [], pendingRequests: 0, error: '' })
   const [gateOpen, setGateOpen] = useState(false)
+  const [waitlist, setWaitlist] = useState(null)   // { alreadyWaitlisted } while the pilot's popup is up
   const [isStarting, setIsStarting] = useState(false)
 
   useEffect(() => {
@@ -88,12 +90,24 @@ export function MyPlans() {
   const loadError = isLoading ? '' : result.error
   const pendingRequests = result.pendingRequests
 
-  // Posting needs a complete profile (the server enforces it at pay time;
-  // this asks before the user types a whole plan they cannot post).
+  // Two gates before the flow starts, in this order: the pilot (PLANS.md §15 —
+  // is this phone allowed to post at all?), then the complete profile. Both
+  // are the server's word at pay time too; asking here spares the user typing
+  // a whole plan they cannot post. If the pilot check itself fails (network),
+  // carry on — the server refuses at pay time and that screen shows the popup.
   const startPosting = async () => {
     if (isStarting) return
     setIsStarting(true)
     try {
+      try {
+        const access = await checkPostAccess()
+        if (access.allowed === false) {
+          setWaitlist({ alreadyWaitlisted: Boolean(access.alreadyWaitlisted) })
+          return
+        }
+      } catch {
+        // fall through to the profile gate; the server has the last word
+      }
       const { profileComplete } = await useGateStore.getState().ensureKnown()
       if (profileComplete === false) {
         setGateOpen(true)
@@ -206,6 +220,9 @@ export function MyPlans() {
 
       {gateOpen && (
         <CompleteProfileDialog message={POST_GATE_MESSAGE} returnTo="/plans/new" onCancel={() => setGateOpen(false)} />
+      )}
+      {waitlist && (
+        <PilotWaitlistDialog alreadyWaitlisted={waitlist.alreadyWaitlisted} onClose={() => setWaitlist(null)} />
       )}
     </div>
   )

@@ -8,9 +8,10 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 // for a complete profile first.
 
 const listMyPlans = vi.fn()
+const checkPostAccess = vi.fn()
 vi.mock('../../lib/plans.js', async (importOriginal) => {
   const mod = await importOriginal()
-  return { ...mod, listMyPlans: (...a) => listMyPlans(...a) }
+  return { ...mod, listMyPlans: (...a) => listMyPlans(...a), checkPostAccess: (...a) => checkPostAccess(...a) }
 })
 vi.mock('../../lib/api.js', () => ({ api: {}, ApiError: class ApiError extends Error {} }))
 const ensureKnown = vi.fn()
@@ -46,6 +47,8 @@ beforeEach(() => {
   listMyPlans.mockReset()
   ensureKnown.mockReset()
   ensureKnown.mockResolvedValue({ profileComplete: true })
+  checkPostAccess.mockReset()
+  checkPostAccess.mockResolvedValue({ allowed: true, mode: 'pilot' })
 })
 
 describe('My Plans', () => {
@@ -109,5 +112,37 @@ describe('My Plans', () => {
     await userEvent.click(await screen.findByRole('button', { name: /post a plan/i }))
     expect(await screen.findByText(/GATE: A plan carries your name and photo/)).toBeInTheDocument()
     expect(screen.queryByText('STEP 1')).not.toBeInTheDocument()
+  })
+
+  // The pilot (PLANS.md §15, decision 57): the pilot check comes first.
+  it('Post a plan shows the waitlist popup when this phone is not on the pilot, and does not start the flow', async () => {
+    listMyPlans.mockResolvedValue({ category: 'all', plans: [] })
+    checkPostAccess.mockResolvedValue({ allowed: false, mode: 'pilot', reason: 'pilot_waitlist', alreadyWaitlisted: false })
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Post a plan' }))
+    expect(await screen.findByRole('heading', { name: 'You’re on the waitlist' })).toBeInTheDocument()
+    expect(screen.getByText(/We’ve added you to the waitlist/)).toBeInTheDocument()
+    expect(screen.queryByText('STEP 1')).not.toBeInTheDocument()
+    expect(ensureKnown).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('a repeat tap says they are already on the waitlist, even when the profile is incomplete', async () => {
+    listMyPlans.mockResolvedValue({ category: 'all', plans: [] })
+    checkPostAccess.mockResolvedValue({ allowed: false, mode: 'pilot', reason: 'pilot_waitlist', alreadyWaitlisted: true })
+    ensureKnown.mockResolvedValue({ profileComplete: false })
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Post a plan' }))
+    expect(await screen.findByRole('heading', { name: 'You’re already on the waitlist' })).toBeInTheDocument()
+    expect(screen.queryByText(/GATE:/)).not.toBeInTheDocument()
+  })
+
+  it('if the pilot check itself fails, posting goes on and the server decides at pay time', async () => {
+    listMyPlans.mockResolvedValue({ category: 'all', plans: [] })
+    checkPostAccess.mockRejectedValue(new Error('offline'))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Post a plan' }))
+    expect(await screen.findByText('STEP 1')).toBeInTheDocument()
   })
 })
