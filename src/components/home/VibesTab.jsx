@@ -5,7 +5,11 @@ import { useDrag } from '@use-gesture/react'
 import { Sparkles, Music2, Martini, Plane, Users, CalendarDays, MapPin } from 'lucide-react'
 import { useVibesStore } from '../../store/vibesStore.js'
 import { useGateStore } from '../../store/gateStore.js'
+import { useAuthStore } from '../../store/authStore.js'
+import { useCityStore } from '../../store/cityStore.js'
+import { useLogIn } from '../../lib/login.js'
 import CreateProfilePrompt from '../CreateProfilePrompt.jsx'
+import PlansLoginWall from './PlansLoginWall.jsx'
 import { formatEventDay } from '../../lib/format.js'
 
 const CATEGORY_ICON = {
@@ -107,6 +111,13 @@ function PhotoHero({ person, photoIndex, onTapLeft, onTapRight, onImageError }) 
         />
       )}
 
+      {/* A guest's card (PUBLIC-BROWSING.md): the server sent no photos. */}
+      {person.restricted && (
+        <p className="absolute bottom-4 inset-x-0 text-center font-body text-[13px] font-semibold text-cirkle-text-light">
+          Log in to see photos
+        </p>
+      )}
+
       {/* Tap zones to move between this person's photos (only on the interactive card) */}
       {total > 1 && onTapLeft && (
         <>
@@ -137,7 +148,7 @@ function ProfileCard({ card, photoIndex = 0, onTapLeft, onTapRight, onImageError
         />
 
         <h2 className="px-5 pt-6 font-body text-[28px] font-medium text-white leading-tight">
-          {person.firstName}, {person.age}
+          {person.age == null ? person.firstName : `${person.firstName}, ${person.age}`}
         </h2>
 
         {plan ? <PlanStrip plan={plan} /> : <EventStrip event={event} />}
@@ -200,6 +211,7 @@ function EmptyState() {
 
 export function VibesTab() {
   const navigate = useNavigate()
+  const logIn = useLogIn()
   const cards = useVibesStore((s) => s.cards)
   const index = useVibesStore((s) => s.index)
   const error = useVibesStore((s) => s.error)
@@ -218,14 +230,22 @@ export function VibesTab() {
 
   // The feed is reciprocal — you see people only once you can be seen. Only
   // fetch once the profile is known complete; a Browser gets the prompt.
+  // A guest (PUBLIC-BROWSING.md) gets the deck for the browsing city with
+  // first names only — the server strips the rest — and no gate check.
+  const token = useAuthStore((s) => s.token)
+  const activeCityId = useCityStore((s) => s.activeCityId)
   const profileComplete = useGateStore((s) => s.profileComplete)
   const ensureKnown = useGateStore((s) => s.ensureKnown)
   useEffect(() => {
-    ensureKnown()
-  }, [ensureKnown])
+    if (token) ensureKnown()
+  }, [token, ensureKnown])
   useEffect(() => {
-    if (profileComplete === true) fetchVibes()
-  }, [profileComplete, fetchVibes])
+    if (token) {
+      if (profileComplete === true) fetchVibes()
+    } else if (activeCityId) {
+      fetchVibes({ city: activeCityId })
+    }
+  }, [token, profileComplete, activeCityId, fetchVibes])
 
   // New person → reset photo + scroll to top, and pop the fresh card in.
   useEffect(() => {
@@ -261,7 +281,7 @@ export function VibesTab() {
     { axis: 'x', filterTaps: true, pointer: { touch: true } },
   )
 
-  if (profileComplete === false) {
+  if (token && profileComplete === false) {
     return (
       <CreateProfilePrompt
         message="Create your profile to see who’s going where."
@@ -273,7 +293,9 @@ export function VibesTab() {
     return <p className="h-full flex items-center justify-center px-6 font-body text-[14px] text-red-400">{error}</p>
   }
   if (!cards) return <VibesSkeleton />
-  if (cardsLen === 0) return <EmptyState />
+  // Nobody going anywhere: a member is told how to show up here; a guest is
+  // told what plans are and invited in.
+  if (cardsLen === 0) return token ? <EmptyState /> : <PlansLoginWall />
 
   const card = cards[clampedIndex]
   const nextCard = cards[clampedIndex + 1]
@@ -309,10 +331,11 @@ export function VibesTab() {
         />
       </animated.div>
 
-      {/* Join me — floating bottom-right */}
+      {/* Join me — floating bottom-right. A guest logs in first and lands on
+          the plan or event they tapped (PUBLIC-BROWSING.md). */}
       <button
         type="button"
-        onClick={() => navigate(joinMeTo)}
+        onClick={() => (token ? navigate(joinMeTo) : logIn(joinMeTo))}
         className="absolute bottom-4 right-4 z-20 btn-primary rounded-full px-6 py-3.5 text-[15px] font-bold shadow-lg shadow-black/40"
       >
         Join me

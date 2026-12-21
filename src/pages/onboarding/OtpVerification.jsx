@@ -9,6 +9,8 @@ import { consumeRedirect } from '../../lib/redirect.js'
 import { markHistoryFloor } from '../../lib/navigation.js'
 import { formatPhoneForDisplay } from '../../lib/phone.js'
 import { useGateStore } from '../../store/gateStore.js'
+import { adoptGuestCity } from '../../lib/guestCity.js'
+import { trackMetaEvent } from '../../lib/metaPixel.js'
 
 // CROSS-LAYER COUPLING — the box count is not a free choice.
 //
@@ -91,9 +93,16 @@ export function OtpVerification() {
       // The only question here is "do we know their city?". A deep-link
       // destination survives either path: whichever screen lands the user
       // consumes it (the city screen for a brand-new user, here otherwise).
-      if (!data.hasCity) {
+      // A city picked while browsing as a guest answers the city screen
+      // (PUBLIC-BROWSING.md, decision 1), so sign-up is phone and OTP only.
+      // No browsing city, or saving it failed → the screen asks as before.
+      const cityKnown = data.hasCity || (await adoptGuestCity())
+      if (!cityKnown) {
         navigate('/signup/city', { replace: true })
       } else {
+        // The moment a visitor becomes a user — fired here when the city
+        // screen was skipped, by the city screen otherwise.
+        if (!data.hasCity) trackMetaEvent('CompleteRegistration')
         // Nothing before this entry is "back" — the login screens were
         // replaces.
         markHistoryFloor()

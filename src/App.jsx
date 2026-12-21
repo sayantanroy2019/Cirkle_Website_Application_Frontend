@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom'
 import { initMetaPixel, trackPageView } from './lib/metaPixel.js'
 import { useTourStore } from './store/tourStore.js'
-import Landing from './pages/onboarding/Landing.jsx'
 import PhoneEntry from './pages/onboarding/PhoneEntry.jsx'
 import OtpVerification from './pages/onboarding/OtpVerification.jsx'
 import SignupCity from './pages/onboarding/SignupCity.jsx'
@@ -90,7 +89,10 @@ function App() {
     <>
     <MetaPixelTracker />
     <Routes>
-      <Route path="/" element={<Landing />} />
+      {/* cirkle.live lands on Home (PUBLIC-BROWSING.md, decision 2): the
+          catalogue for a guest, the feed for a member. The old splash page
+          is gone — a visitor from Instagram came to see events. */}
+      <Route path="/" element={<Navigate to="/feed" replace />} />
       <Route path="/phone" element={<PhoneEntry />} />
       <Route path="/otp" element={<OtpVerification />} />
       {/* Sign-up's only screen beyond the phone (deferred onboarding): pick a
@@ -125,28 +127,26 @@ function App() {
           </RequireAuth>
         }
       />
-      {/* Everything below needs a session. Guarding at the route means these
-          screens never mount tokenless and fire a request that is certain to
-          401 — which showed as a flash of empty state before the redirect. */}
-      <Route
-        element={
-          <RequireAuth>
-            <AppShell />
-          </RequireAuth>
-        }
-      >
+      {/* The shell is open to guests (PUBLIC-BROWSING.md): Home — the Events
+          catalogue, and the Plans tab as a wall — reads without a session.
+          The tabs that are about the person are guarded one by one, AT the
+          route, so they never mount tokenless and fire a request that is
+          certain to 401 — which showed as a flash of empty state before the
+          redirect. A guest's tap on one captures the tab and comes back to
+          it after the OTP. */}
+      <Route element={<AppShell />}>
         <Route path="/feed" element={<Feed />} />
         {/* <Route path="/groups" element={<MyGroups />} /> — My Groups parked (16 Nov 2026) */}
         {/* My Wallet (F&B Part 5) is a tab since 16 Nov 2026: the footer "Wallet"
             (in My Groups' slot), the desktop top nav, the wallet icon in the
             mobile top bar and the Profile pill all land here. Since Walletshops
             (Dec 2026) the tab renders whichever system the admin switch points at. */}
-        <Route path="/wallet" element={<WalletSwitch />} />
+        <Route path="/wallet" element={<RequireAuth><WalletSwitch /></RequireAuth>} />
         {/* My Plans (PLANS.md §4) is a tab since slice 1 (Dec 2026); My Tickets
             keeps its page, reached from a row on Profile. */}
-        <Route path="/plans" element={<MyPlans />} />
-        <Route path="/tickets" element={<MyTickets />} />
-        <Route path="/profile" element={<Profile />} />
+        <Route path="/plans" element={<RequireAuth><MyPlans /></RequireAuth>} />
+        <Route path="/tickets" element={<RequireAuth><MyTickets /></RequireAuth>} />
+        <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
       </Route>
       {/* Plans — full-page screens with their own back header (PLANS.md §4.3, §6).
           /plans/new/* is static so it never parses as a plan id. */}
@@ -165,10 +165,13 @@ function App() {
       <Route path="/plans/:id/pass" element={<RequireAuth><PlanPass /></RequireAuth>} />
       <Route path="/plans/:id/bill" element={<RequireAuth><PayBill /></RequireAuth>} />
       <Route path="/plans/:id/bill/paid" element={<RequireAuth><BillPaid /></RequireAuth>} />
-      <Route path="/city" element={<RequireAuth><CitySwitcher /></RequireAuth>} />
-      <Route path="/events/:id" element={<RequireAuth><EventDetail /></RequireAuth>} />
+      {/* Open to guests (PUBLIC-BROWSING.md): the city switcher, an event's
+          page and a shared short link. Buying, requesting and the people on
+          the page ask for the login themselves, and come back. */}
+      <Route path="/city" element={<CitySwitcher />} />
+      <Route path="/events/:id" element={<EventDetail />} />
       {/* Short share link: cirkle.live/e/<code> → resolves and lands on the event. */}
-      <Route path="/e/:code" element={<RequireAuth><EventShortLink /></RequireAuth>} />
+      <Route path="/e/:code" element={<EventShortLink />} />
       <Route path="/events/:id/attendees" element={<RequireAuth><EventAttendees /></RequireAuth>} />
       <Route path="/events/:id/tickets" element={<RequireAuth><EventTickets /></RequireAuth>} />
       <Route path="/profile/edit" element={<RequireAuth><EditProfile /></RequireAuth>} />

@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Search, Check } from 'lucide-react'
 import { useActiveCity } from '../store/cityStore.js'
 import { useBackOr } from '../lib/navigation.js'
 
 export function CitySwitcher() {
-  const navigate = useNavigate()
+  // Open to guests (PUBLIC-BROWSING.md). Picking a city returns to the page
+  // that opened the switcher — the feed tab the person was on — rather than
+  // always the bare feed, which for a guest would be a different tab.
   const goBack = useBackOr('/feed')
   const { cities, activeCityId, setActiveCityId, isLoading } = useActiveCity()
   const [query, setQuery] = useState('')
@@ -16,7 +17,7 @@ export function CitySwitcher() {
 
   const handleSelect = (id) => {
     setActiveCityId(id)
-    navigate('/feed')
+    goBack()
   }
 
   return (

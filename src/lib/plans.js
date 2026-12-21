@@ -10,6 +10,24 @@ import { api } from './api.js'
 
 /** → { viewerCityId, venues: [{ id, name, area, city, mapUrl, discountTiers, maxDiscountPct }] } */
 export const listVenues = () => api.get('/plans/venues')
+
+// The Plans tab's teaser for a GUEST (PUBLIC-BROWSING.md): how many plans are
+// coming up in the city (null below the server's floor) and the partner
+// venues. The one plans route that answers without a login.
+export const getPlansPublicSummary = (cityId) =>
+  api.get('/plans/public-summary', { params: { city: cityId }, auth: false })
+
+// "At Thirg wave, Blue Tokai and Olypub." — the teaser's venues line, for up
+// to three names and a count of the rest.
+export function venuesTeaserLine(venues) {
+  const names = (venues ?? []).map((v) => v.name).filter(Boolean)
+  if (names.length === 0) return null
+  const shown = names.slice(0, 3)
+  const more = names.length - shown.length
+  if (more > 0) return `At ${shown.join(', ')} and ${more} more.`
+  if (shown.length === 1) return `At ${shown[0]}.`
+  return `At ${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}.`
+}
 /** → { tokenPaise, gstPercentage, limits } */
 export const getPlanSettings = () => api.get('/plans/settings')
 /** → { quote: { people, tokenPaise, gstPercentage, basePricePaise, gstPaise, totalPaise } } */

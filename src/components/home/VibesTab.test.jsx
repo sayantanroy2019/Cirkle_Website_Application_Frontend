@@ -9,16 +9,19 @@ import userEvent from '@testing-library/user-event'
 // fetched once per session, not once per swipe.
 
 const navigate = vi.fn()
-vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }))
+vi.mock('react-router-dom', () => ({ useNavigate: () => navigate, useLocation: () => ({ pathname: '/feed', search: '' }) }))
 vi.mock('../../store/gateStore.js', () => ({
   useGateStore: (selector) => selector({ profileComplete: true, ensureKnown: () => {} }),
 }))
 vi.mock('../CreateProfilePrompt.jsx', () => ({ default: () => <p>create-profile-prompt</p> }))
+vi.mock('./PlansLoginWall.jsx', () => ({ default: () => <p>plans-login-wall</p> }))
 const get = vi.fn()
 vi.mock('../../lib/api.js', () => ({ api: { get: (...a) => get(...a) }, ApiError: class ApiError extends Error {} }))
 
 import { VibesTab } from './VibesTab.jsx'
 import { useVibesStore } from '../../store/vibesStore.js'
+import { useAuthStore } from '../../store/authStore.js'
+import { useCityStore } from '../../store/cityStore.js'
 
 const card = (n, name, age) => ({
   person: { id: `p${n}`, firstName: name, age, photos: [{ url: `https://img/${n}.jpg` }], tagline: '', lifestyleTags: [] },
@@ -31,12 +34,36 @@ beforeEach(() => {
   navigate.mockReset()
   get.mockReset()
   useVibesStore.getState().reset()
+  useAuthStore.getState().setToken('test-token') // a member, unless a test says otherwise
+  useCityStore.setState({ activeCityId: 'kol', loaded: true })
+  sessionStorage.clear()
   // jsdom has no scrollTo on elements; the deck scrolls the card to the top on change.
   Element.prototype.scrollTo = () => {}
   get.mockImplementation(() => new Promise((r) => { resolveFeed = r }))
 })
 
 describe('VibesTab', () => {
+  it('a guest gets the deck for the browsing city, first names only, and Join me asks for the login (PUBLIC-BROWSING.md)', async () => {
+    useAuthStore.getState().clearToken()
+    render(<VibesTab />)
+    expect(get).toHaveBeenCalledWith('/vibes', { params: { city: 'kol' } })
+    const guestCard = { ...CARDS[0], person: { id: null, firstName: 'Priya', age: null, tagline: null, photos: [], lifestyleTags: [], restricted: true }, plan: { id: 'pl1', name: 'Sunday brunch', startsAt: '2026-12-27T07:30:00.000Z', venueName: 'Thirg wave', goingCount: 3, role: 'poster' } }
+    await act(async () => resolveFeed({ cards: [guestCard], guest: true }))
+    expect(await screen.findByText('Priya')).toBeInTheDocument()
+    expect(screen.queryByText('Priya, 24')).not.toBeInTheDocument()
+    expect(screen.getByText('Log in to see photos')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Join me' }))
+    expect(navigate).toHaveBeenCalledWith('/phone')
+    expect(sessionStorage.getItem('cirkle-post-login-redirect')).toBe('/plans/pl1')
+  })
+
+  it('a guest with nobody going anywhere in the city gets the empty state with a way in', async () => {
+    useAuthStore.getState().clearToken()
+    render(<VibesTab />)
+    await act(async () => resolveFeed({ cards: [], guest: true }))
+    expect(await screen.findByText('plans-login-wall')).toBeInTheDocument()
+  })
+
   it('shows the skeleton while the feed loads', () => {
     const { container } = render(<VibesTab />)
     expect(container.querySelector('.animate-pulse')).not.toBeNull()

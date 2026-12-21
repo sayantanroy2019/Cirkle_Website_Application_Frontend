@@ -10,18 +10,23 @@ export const useVibesStore = create((set, get) => ({
   isLoading: false,
   error: '',
   loaded: false,
+  loadedFor: null, // 'member', or the guest's city id — a guest's deck is per city
 
-  fetchVibes: async ({ force = false } = {}) => {
-    if (!force && get().loaded) return
+  // A member's deck is one per session. A GUEST's (PUBLIC-BROWSING.md) is
+  // per browsing city, so pass `city`; switching city refetches.
+  fetchVibes: async ({ force = false, city = null } = {}) => {
+    const key = city ?? 'member'
+    if (!force && get().loaded && get().loadedFor === key) return
     if (get().isLoading) return
     set({ isLoading: true, error: '' })
     try {
-      const data = await api.get('/vibes')
+      const data = city ? await api.get('/vibes', { params: { city } }) : await api.get('/vibes')
       const cards = data.cards
       set({
         cards,
         loaded: true,
-        index: Math.min(get().index, Math.max(0, cards.length - 1)),
+        loadedFor: key,
+        index: key === get().loadedFor ? Math.min(get().index, Math.max(0, cards.length - 1)) : 0,
       })
     } catch (err) {
       set({ error: err instanceof ApiError ? err.message : 'Could not load the feed.' })
@@ -32,5 +37,5 @@ export const useVibesStore = create((set, get) => ({
 
   setIndex: (index) => set({ index }),
 
-  reset: () => set({ cards: null, index: 0, isLoading: false, error: '', loaded: false }),
+  reset: () => set({ cards: null, index: 0, isLoading: false, error: '', loaded: false, loadedFor: null }),
 }))
