@@ -46,7 +46,7 @@ import JoinPlanSuccess from './pages/plans/JoinPlanSuccess.jsx'
 import PlanPass from './pages/plans/PlanPass.jsx'
 import Requests from './pages/plans/Requests.jsx'
 import PayBill from './pages/plans/PayBill.jsx'
-import BillPaid from './pages/plans/BillPaid.jsx'
+import PlanPayments from './pages/plans/PlanPayments.jsx'
 import PrivacyPolicy from './pages/legal/PrivacyPolicy.jsx'
 import TermsOfUse from './pages/legal/TermsOfUse.jsx'
 import SafetyGuidelines from './pages/legal/SafetyGuidelines.jsx'
@@ -164,12 +164,15 @@ function App() {
       <Route path="/plans/:id/joined" element={<RequireAuth><JoinPlanSuccess /></RequireAuth>} />
       <Route path="/plans/:id/pass" element={<RequireAuth><PlanPass /></RequireAuth>} />
       <Route path="/plans/:id/bill" element={<RequireAuth><PayBill /></RequireAuth>} />
-      <Route path="/plans/:id/bill/paid" element={<RequireAuth><BillPaid /></RequireAuth>} />
+      {/* Payments (§7.5): the group's position and who paid what; also where a payment lands. */}
+      <Route path="/plans/:id/payments" element={<RequireAuth><PlanPayments /></RequireAuth>} />
+      <Route path="/plans/:id/bill/paid" element={<RequireAuth><PlanPayments /></RequireAuth>} />
       {/* Open to guests (PUBLIC-BROWSING.md): the city switcher, an event's
           page and a shared short link. Buying, requesting and the people on
           the page ask for the login themselves, and come back. */}
       <Route path="/city" element={<CitySwitcher />} />
       <Route path="/events/:id" element={<EventDetail />} />
+
       {/* Short share link: cirkle.live/e/<code> → resolves and lands on the event. */}
       <Route path="/e/:code" element={<EventShortLink />} />
       <Route path="/events/:id/attendees" element={<RequireAuth><EventAttendees /></RequireAuth>} />

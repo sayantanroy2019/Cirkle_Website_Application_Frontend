@@ -64,6 +64,7 @@ function renderPage() {
         <Route path="/plans/:id/edit" element={<p>EDIT PAGE</p>} />
         <Route path="/plans/requests" element={<p>REQUESTS PAGE</p>} />
         <Route path="/plans/:id/bill" element={<p>BILL PAGE</p>} />
+        <Route path="/plans/:id/payments" element={<p>PAYMENTS PAGE</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -214,7 +215,7 @@ describe('Plan page', () => {
     })
     usePlansStore.setState({ plansById: {} })
     renderPage()
-    expect(await screen.findByText('Bill settled')).toBeInTheDocument()
+    expect(await screen.findByText('Settled')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pay bill' })).not.toBeInTheDocument()
     expect(screen.getByText('Group discount taken')).toBeInTheDocument()
     expect(screen.getByText('− ₹400')).toBeInTheDocument()
@@ -251,5 +252,38 @@ describe('Plan page', () => {
     expect(await screen.findByText('Started')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Join/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /pass/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('Plan page · Payments (19 Dec 2026)', () => {
+  const bill = { billPaise: 300000, billEnteredAt: '2026-12-21T15:00:00.000Z', billSettledAt: null, settled: false, headcount: 5, discountPct: 20,
+    discountUnlocked: false, partiesScanned: 1, partiesTotal: 3, grossPaidPaise: 100000, discountPaise: 0, paidPaise: 100000, paymentCount: 1, remainingPaise: 200000, differencePaise: -200000 }
+
+  it('Payments sits beside the pass and Pay bill and opens the payments page', async () => {
+    getPlan.mockResolvedValue({ plan: { ...base, isMember: true, joinable: false,
+      viewer: { ...base.viewer, isMember: true, hasPass: true, passId: 'pay1', people: 2, paidPaise: 47200 }, bill } })
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Pay bill' })).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Payments' }))
+    expect(screen.getByText('PAYMENTS PAGE')).toBeInTheDocument()
+  })
+
+  it('all three buttons are there from the start, before any bill or payment (founder’s call, 19 Dec 2026)', async () => {
+    getPlan.mockResolvedValue({ plan: { ...base, isMember: true, joinable: false,
+      viewer: { ...base.viewer, isMember: true, hasPass: true, passId: 'pay1', people: 2, paidPaise: 47200 },
+      bill: { ...bill, billPaise: null, billEnteredAt: null, grossPaidPaise: 0, paidPaise: 0, paymentCount: 0, remainingPaise: null } } })
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Pay bill' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show my pass' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Payments' })).toBeInTheDocument()
+  })
+
+  it('after settlement, Payments stays so the proof stays reachable', async () => {
+    getPlan.mockResolvedValue({ plan: { ...base, isMember: true, joinable: false,
+      viewer: { ...base.viewer, isMember: true, hasPass: true, passId: 'pay1', people: 2, paidPaise: 47200 },
+      bill: { ...bill, settled: true, billSettledAt: '2026-12-21T17:00:00.000Z', grossPaidPaise: 300000, discountPaise: 40000, paidPaise: 260000, paymentCount: 3, remainingPaise: 0, differencePaise: 0 } } })
+    renderPage()
+    expect(await screen.findByText('Settled')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Payments' })).toBeInTheDocument()
   })
 })

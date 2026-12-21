@@ -247,6 +247,21 @@ export function formatPlanTime(iso) {
   return timeFmt.format(new Date(iso)).toLowerCase()
 }
 
+const clockFmt = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+/** "9:42:10 pm" — with seconds, for "updated at" lines people compare across phones. */
+export function formatClock(date) {
+  return clockFmt.format(date).toLowerCase()
+}
+
+/**
+ * The proof QR on the Payments page (PLANS.md §7.5): the venue scans it with
+ * its Cirkle app, which then shows the bill's status from Cirkle's records.
+ * It carries only the plan id — the venue app fetches the truth; the code
+ * itself proves nothing and cannot be forged into proving anything.
+ */
+export const BILL_PROOF_KIND = 'plan-bill'
+export const billProofPayload = (planId) => JSON.stringify({ v: 1, k: BILL_PROOF_KIND, p: planId })
+
 /** The percent a group of `people` earns on a ladder; 0 when no tier is reached. */
 export function tierFor(tiers, people) {
   let pct = 0

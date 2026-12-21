@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { CalendarDays, MapPin, Pencil, ExternalLink, QrCode, Inbox, Loader2, Receipt, CheckCircle2 } from 'lucide-react'
+import { CalendarDays, MapPin, Pencil, ExternalLink, QrCode, Inbox, Loader2, Receipt, ReceiptText, CheckCircle2 } from 'lucide-react'
 import { ApiError } from '../../lib/api.js'
 import {
   getPlan, requestToJoin, rupees, partyText, formatPlanWhen, formatPlanTime, ACCESS_LABELS, initialOf, joinPricePaise,
@@ -211,30 +211,36 @@ export function PlanDetail() {
       </div>
     )
   } else if (hasPass) {
-    // In the plan (§6.2, §7.5): the pass, and Pay bill for the poster and every member (decision 38).
+    // In the plan (§6.2, §7.5): three buttons for the poster and every member from the start
+    // (founder's call, 19 Dec 2026): the pass, Pay bill (decision 38), and Payments — so anyone
+    // on the plan can see what the others have paid, whether or not they have paid themselves.
     const bill = plan.bill
     cta = (
       <div className="flex gap-2.5">
         <button
           type="button"
           onClick={() => navigate(`/plans/${plan.id}/pass`)}
-          className="btn-secondary flex-1 px-4 py-3.5 inline-flex items-center justify-center gap-2"
+          className="btn-secondary flex-1 px-3 py-3.5 inline-flex items-center justify-center gap-2"
           aria-label={isMember ? 'Show my pass' : 'Your party’s pass'}
         >
           <QrCode size={18} strokeWidth={2} />
-          {bill?.settled ? 'Pass' : isMember ? 'My pass' : 'Party pass'}
+          Pass
         </button>
         {bill?.settled ? (
-          <span className="flex-1 px-4 py-3.5 inline-flex items-center justify-center gap-2 rounded-full font-body text-[14px] font-bold text-cirkle-yellow">
+          <span className="flex-1 px-3 py-3.5 inline-flex items-center justify-center gap-2 rounded-full font-body text-[14px] font-bold text-cirkle-yellow">
             <CheckCircle2 size={18} strokeWidth={2} />
-            Bill settled
+            Settled
           </span>
         ) : (
-          <button type="button" onClick={() => navigate(`/plans/${plan.id}/bill`)} className="btn-primary flex-1 px-4 py-3.5 inline-flex items-center justify-center gap-2">
+          <button type="button" onClick={() => navigate(`/plans/${plan.id}/bill`)} className="btn-primary flex-1 px-3 py-3.5 inline-flex items-center justify-center gap-2">
             <Receipt size={18} strokeWidth={2} />
             Pay bill
           </button>
         )}
+        <button type="button" onClick={() => navigate(`/plans/${plan.id}/payments`)} className="btn-secondary flex-1 px-3 py-3.5 inline-flex items-center justify-center gap-2">
+          <ReceiptText size={18} strokeWidth={2} />
+          Payments
+        </button>
       </div>
     )
   }
