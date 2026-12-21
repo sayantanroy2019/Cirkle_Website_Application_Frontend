@@ -32,7 +32,13 @@ export function venuesTeaserLine(venues) {
 export const getPlanSettings = () => api.get('/plans/settings')
 /** → { quote: { people, tokenPaise, gstPercentage, basePricePaise, gstPaise, totalPaise } } */
 export const quotePosting = (partySize) => api.get(`/plans/quote?partySize=${partySize}`)
-/** Step 3: draft + Razorpay order. → { plan, order } ; 400 { error:'invalid_plan', fields } ; 403 profile_incomplete */
+/**
+ * The tap on Post a plan (PLANS.md §15, the pilot): may this user post?
+ * → { allowed: true, mode } or { allowed: false, mode, reason: 'pilot_waitlist', alreadyWaitlisted }.
+ * The server records the tap when the answer is no.
+ */
+export const checkPostAccess = () => api.post('/plans/post-access')
+/** Step 3: draft + Razorpay order. → { plan, order } ; 400 { error:'invalid_plan', fields } ; 403 profile_incomplete | pilot_waitlist */
 export const createPlan = (body) => api.post('/plans', body)
 /** The Checkout handler's relay. → { plan } */
 export const verifyPlanPayment = (planId, { razorpay_order_id, razorpay_payment_id, razorpay_signature }) =>

@@ -131,6 +131,16 @@ describe('Post a plan · pay', () => {
     expect(openRazorpayCheckout).not.toHaveBeenCalled()
   })
 
+  it('a pilot_waitlist refusal shows the waitlist popup and Got it leads back to My Plans', async () => {
+    createPlan.mockRejectedValue(new ApiError('Posting plans is open to a small pilot group right now.', 403, { error: 'pilot_waitlist', alreadyWaitlisted: true }))
+    renderPay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay ₹708 to post' }))
+    expect(await screen.findByRole('heading', { name: 'You’re already on the waitlist' })).toBeInTheDocument()
+    expect(openRazorpayCheckout).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
+    expect(screen.getByText('MY PLANS')).toBeInTheDocument()
+  })
+
   it('with no details in the draft it goes back to step 2', () => {
     usePlansStore.setState({ draft: { ...EMPTY_DRAFT, venue } })
     renderPay()
