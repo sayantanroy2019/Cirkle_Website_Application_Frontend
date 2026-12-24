@@ -27,6 +27,7 @@ import { useBackOr } from '../lib/navigation.js'
 import { getPromoCode } from '../lib/promo.js'
 import { trackMetaEvent } from '../lib/metaPixel.js'
 import { itemsFromLines, summarizeLines, sameCart, describeItems, peopleLabel } from '../lib/cart.js'
+import { datesPath, departureReturn, departureWhen, isDepartureProblem } from '../lib/departures.js'
 
 // Whole rupees stay whole (₹599); paise always show two digits (₹23.60, never ₹23.6).
 const rupees = (paise) =>
@@ -65,6 +66,9 @@ export function Checkout() {
   }, [location.state])
   const items = useMemo(() => (cartLines ? itemsFromLines(cartLines) : []), [cartLines])
   const cart = useMemo(() => summarizeLines(cartLines ?? []), [cartLines])
+  // The date chosen on a trip with several departures (DEPARTURES.md); null
+  // for every other event. Its id goes with the order.
+  const departure = location.state?.departure ?? null
 
   const cachedEvent = useEventsStore(selectEventById(eventId))
   const [event, setEvent] = useState(cachedEvent)
@@ -96,6 +100,9 @@ export function Checkout() {
   const [alreadyHasTicket, setAlreadyHasTicket] = useState(false)
   // The chosen category sold out (or was withdrawn) between picking and paying.
   const [categoryUnavailable, setCategoryUnavailable] = useState('')
+  // The chosen date was cancelled or removed between picking and paying, or
+  // a trip needs a date this cart doesn't carry — the exit is "choose a date".
+  const [departureProblem, setDepartureProblem] = useState('')
   // A live hold on a DIFFERENT category than the one just chosen. The server
   // allows one hold per event, so we stop here and explain rather than opening
   // Razorpay for the wrong ticket.
@@ -115,7 +122,7 @@ export function Checkout() {
     if (event?.ticketCategories || !eventId) return
     let active = true
     api
-      .get(`/events/${eventId}`)
+      .get(`/events/${eventId}`, departure ? { params: { departure: departure.id } } : undefined)
       .then((data) => {
         if (active) setEvent(data.event)
       })
@@ -125,7 +132,7 @@ export function Checkout() {
     return () => {
       active = false
     }
-  }, [event, eventId])
+  }, [event, eventId, departure])
 
   // Name the held cart back to the user. The order response carries its own
   // lines with names, so nothing here needs the event's category list.
@@ -155,7 +162,7 @@ export function Checkout() {
     setIsApplying(true)
     setCouponError('')
     try {
-      const res = await validateCoupon(code, eventId, items)
+      const res = await validateCoupon(code, eventId, items, departure?.id)
       setCouponBreakdown(res.breakdown)
       setCouponCode(res.couponCode)
       setCouponPercent(res.discountPercent ?? null)
@@ -203,7 +210,7 @@ export function Checkout() {
 
     let order
     try {
-      order = await createOrder(eventId, items, couponCode || undefined)
+      order = await createOrder(eventId, items, couponCode || undefined, departure?.id)
     } catch (err) {
       setPhase('idle')
       // The social-handle gate — open the dialog instead of surfacing an error.
@@ -226,7 +233,9 @@ export function Checkout() {
       // fall into the already-has-a-ticket branch below and offer My Tickets.
       // too_many_people can only come from a stale bundle — the picker caps
       // the cart itself — but it gets the same "adjust your cart" exit.
-      if (code === 'category_sold_out' || code === 'not_available_for_sale' || code === 'too_many_people') {
+      if (isDepartureProblem(code)) {
+        setDepartureProblem(msg)
+      } else if (code === 'category_sold_out' || code === 'not_available_for_sale' || code === 'too_many_people') {
         setCategoryUnavailable(msg)
       } else if (err instanceof ApiError && err.status === 400 && /coupon/i.test(msg)) {
         removeCoupon()
@@ -355,9 +364,16 @@ export function Checkout() {
         {event && (
           <div className="mt-5 card-dark p-4">
             <p className="font-body text-[16px] font-bold text-white">{event.name}</p>
-            <p className="mt-1 font-body text-[13px] text-cirkle-text-muted">
-              {formatEventDateTime(event.startsAt)}
-            </p>
+            {departure ? (
+              <>
+                <p className="mt-1 font-body text-[13px] text-white">{departureWhen(departure)}</p>
+                <p className="font-body text-[13px] text-cirkle-text-muted">{departureReturn(departure)}</p>
+              </>
+            ) : (
+              <p className="mt-1 font-body text-[13px] text-cirkle-text-muted">
+                {formatEventDateTime(event.startsAt)}
+              </p>
+            )}
             <p className="font-body text-[13px] text-cirkle-text-muted">{event.venueName}</p>
           </div>
         )}
@@ -469,6 +485,19 @@ export function Checkout() {
         )}
         {payError && (
           <p className="mt-4 font-body text-[13px] text-red-400">{payError}</p>
+        )}
+        {departureProblem && (
+          <div className="mt-4 rounded-[14px] bg-cirkle-card border border-cirkle-border-card px-4 py-4">
+            <p className="font-body text-[15px] font-bold text-white">This date can’t be booked</p>
+            <p className="mt-1.5 font-body text-[13px] text-cirkle-text-muted leading-relaxed">{departureProblem}</p>
+            <button
+              type="button"
+              onClick={() => navigate(datesPath(eventId), { replace: true })}
+              className="btn-primary w-full px-6 py-3 mt-3 text-[14px]"
+            >
+              Choose another date
+            </button>
+          </div>
         )}
         {alreadyHasTicket && (
           <button

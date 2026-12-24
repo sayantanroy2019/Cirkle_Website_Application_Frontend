@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -51,6 +51,8 @@ vi.mock('../components/SocialHandlesDialog.jsx', () => ({ default: () => null })
 vi.mock('../components/CompleteProfileDialog.jsx', () => ({ default: () => null }))
 
 import { Checkout } from './Checkout.jsx'
+import { createOrder, openRazorpayCheckout } from '../lib/payment.js'
+import { ApiError } from '../lib/api.js'
 
 function renderCheckout(cartLines) {
   return render(
@@ -112,7 +114,8 @@ describe('Checkout — the price breakdown', () => {
     await user.type(screen.getByPlaceholderText('Enter code'), 'neon20')
     await user.click(screen.getByRole('button', { name: 'Apply' }))
     expect(await screen.findByText('Discount')).toBeInTheDocument()
-    expect(validateCoupon).toHaveBeenCalledWith('NEON20', 'ev1', [{ eventTicketCategoryId: 'c-stag', quantity: 1 }])
+    // The fourth argument is the departure on a multi-date trip — none here.
+    expect(validateCoupon).toHaveBeenCalledWith('NEON20', 'ev1', [{ eventTicketCategoryId: 'c-stag', quantity: 1 }], undefined)
     expect(rows()).toEqual([
       ['Tickets', '₹599'],
       ['Discount', '− ₹119.80'],
@@ -162,5 +165,55 @@ describe('Checkout — the price breakdown', () => {
     )
     expect(screen.getByText('Choose your tickets first')).toBeInTheDocument()
     expect(screen.queryByText('Total')).not.toBeInTheDocument()
+  })
+})
+
+// A trip that leaves on several dates (DEPARTURES.md): the date chosen on the
+// picker rides along in router state, is named on this page, and its id goes
+// with the order. A refusal about the date offers the date step, not a retry.
+describe('Checkout — a trip with several dates (DEPARTURES.md)', () => {
+  const departure = { id: 'd1', date: '2027-01-16', startsAt: '2027-01-16T00:30:00.000Z', endsAt: '2027-01-17T12:30:00.000Z' }
+
+  function renderWithDate() {
+    return render(
+      <MemoryRouter initialEntries={[{ pathname: '/checkout/ev1', state: { cartLines: [{ category: stag, quantity: 1 }], departure } }]}>
+        <Routes>
+          <Route path="/checkout/:eventId" element={<Checkout />} />
+          <Route path="/events/:id/dates" element={<p>DATES</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  beforeEach(() => {
+    createOrder.mockReset()
+    openRazorpayCheckout.mockReset()
+  })
+
+  it('names the chosen date and sends its id with the order', async () => {
+    createOrder.mockResolvedValue({ orderId: 'o1', razorpayOrderId: 'rzp_1', amount: 73082, resumed: false, items: [{ eventTicketCategoryId: 'c-stag', quantity: 1 }] })
+    openRazorpayCheckout.mockRejectedValue({ dismissed: true })
+    renderWithDate()
+    expect(screen.getByText('Sat, 16 Jan · 6:00 am')).toBeInTheDocument()
+    expect(screen.getByText('Back Sun, 17 Jan · 6:00 pm')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^Pay/ }))
+    await waitFor(() =>
+      expect(createOrder).toHaveBeenCalledWith('ev1', [{ eventTicketCategoryId: 'c-stag', quantity: 1 }], undefined, 'd1'),
+    )
+    expect(await screen.findByText('Payment cancelled. You can try again.')).toBeInTheDocument()
+  })
+
+  it('a refusal about the date offers to choose another one', async () => {
+    const err = new ApiError('That date has been cancelled')
+    err.status = 409
+    err.code = 'departure_cancelled'
+    createOrder.mockRejectedValue(err)
+    renderWithDate()
+    await userEvent.click(screen.getByRole('button', { name: /^Pay/ }))
+    expect(await screen.findByText('This date can’t be booked')).toBeInTheDocument()
+    expect(screen.getByText('That date has been cancelled')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Choose another date' }))
+    expect(await screen.findByText('DATES')).toBeInTheDocument()
   })
 })

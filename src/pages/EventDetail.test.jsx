@@ -21,6 +21,14 @@ vi.mock('../lib/api.js', () => ({
   },
 }))
 vi.mock('../lib/metaPixel.js', () => ({ trackMetaEvent: () => {} }))
+// The deferred-onboarding gate says "complete" so a member's Buy ticket goes
+// through to the next step; guests never reach it (they log in first).
+vi.mock('../store/gateStore.js', () => {
+  const state = { profileComplete: true, currentStep: 7, ensureKnown: async () => ({ profileComplete: true }) }
+  const useGateStore = (selector) => (selector ? selector(state) : state)
+  useGateStore.getState = () => state
+  return { useGateStore }
+})
 
 import { useAuthStore } from '../store/authStore.js'
 import { EventDetail } from './EventDetail.jsx'
@@ -66,6 +74,7 @@ function renderPage() {
         <Route path="/events/:id" element={<EventDetail />} />
         <Route path="/phone" element={<p>PHONE</p>} />
         <Route path="/events/:id/tickets" element={<p>TICKETS</p>} />
+        <Route path="/events/:id/dates" element={<p>DATES</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -180,5 +189,63 @@ describe('Event page · the WhatsApp group', () => {
     renderPage()
     await screen.findByText('Jazz night')
     expect(screen.queryByText(/WhatsApp group/)).not.toBeInTheDocument()
+  })
+})
+
+// A trip that leaves on several dates (DEPARTURES.md): the page says so
+// instead of naming one date, Buy ticket goes to the date step, and a
+// ticket already held does not close the button — tickets are per date.
+describe('Event page · a trip with several dates (DEPARTURES.md)', () => {
+  const TRIP = {
+    ...EVENT,
+    categoryId: 'trip',
+    hasDepartures: true,
+    departureCount: 3,
+    nextDepartureAt: '2027-01-16T00:30:00.000Z',
+    departure: null,
+    userTicketDepartureIds: [],
+  }
+  const member = (event) => {
+    useAuthStore.getState().setToken('member-token')
+    get.mockImplementation((url) => {
+      if (url === '/events/e1') return Promise.resolve({ event })
+      if (url === '/events/e1/attendees')
+        return Promise.resolve({ data: [], total: 2, loginRequired: false, profileRequired: false, whosGoingHidden: false })
+      return Promise.resolve({})
+    })
+  }
+
+  it('reads "Multiple dates · from …" where a single date would be', async () => {
+    member(TRIP)
+    renderPage()
+    expect(await screen.findByText('Multiple dates · from Sat, 16 Jan')).toBeInTheDocument()
+  })
+
+  it('Buy ticket takes a member to the date step, not the ticket picker', async () => {
+    member(TRIP)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Buy ticket' }))
+    expect(await screen.findByText('DATES')).toBeInTheDocument()
+  })
+
+  it('a ticket already held leaves Buy ticket open and says which dates are held', async () => {
+    member({ ...TRIP, userHasTicket: true, userTicketDepartureIds: ['d1'] })
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Buy ticket' })).toBeInTheDocument()
+    expect(screen.getByText(/You already have a ticket for one of these dates/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /You have a ticket/ })).not.toBeInTheDocument()
+  })
+
+  it('a trip whose dates have all gone sells nothing', async () => {
+    member({ ...TRIP, departureCount: 0, nextDepartureAt: null })
+    renderPage()
+    expect(await screen.findByText('No upcoming dates')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'No dates yet' })).toBeDisabled()
+  })
+
+  it('an ordinary event still reads its one date, with the weekday', async () => {
+    member(EVENT)
+    renderPage()
+    expect(await screen.findByText('Sun, 10 Jan · 8:00 pm')).toBeInTheDocument()
   })
 })
