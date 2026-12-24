@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { api, ApiError } from '../lib/api.js'
 import { useEventsStore, selectEventById } from '../store/eventsStore.js'
@@ -7,6 +7,7 @@ import { formatPrice, formatEventDateTime } from '../lib/format.js'
 import TicketCategorySelector from '../components/TicketCategorySelector.jsx'
 import { useBackOr } from '../lib/navigation.js'
 import { linesFromQuantities, summarizeLines, peopleLabel, DEFAULT_MAX_PEOPLE } from '../lib/cart.js'
+import { datesPath, departureReturn, departureWhen } from '../lib/departures.js'
 
 // Step between the event and checkout: build the cart — which tiers, how many
 // of each. Fetches the event itself rather than relying on router state, so a
@@ -14,6 +15,10 @@ import { linesFromQuantities, summarizeLines, peopleLabel, DEFAULT_MAX_PEOPLE } 
 export function EventTickets() {
   const { id } = useParams()
   const navigate = useNavigate()
+  // The date chosen on a trip with several departures (DEPARTURES.md). The
+  // tiers are fetched priced for it, and it rides along to checkout.
+  const [searchParams] = useSearchParams()
+  const departureId = searchParams.get('departure')
   // Back to the event; the event page itself if this is the first page in the tab.
   const goBack = useBackOr(`/events/${id}`)
 
@@ -32,18 +37,36 @@ export function EventTickets() {
     let active = true
     void (async () => {
       try {
-        const data = await api.get(`/events/${id}`)
+        const data = await api.get(
+          `/events/${id}`,
+          departureId ? { params: { departure: departureId } } : undefined,
+        )
         if (active) setFetchedEvent(data.event)
       } catch (err) {
-        if (active) {
-          setLoadError(err instanceof ApiError ? err.message : 'Could not load tickets.')
+        if (!active) return
+        // A stale link to a date that was removed: choose again.
+        if (err instanceof ApiError && err.code === 'departure_not_found') {
+          navigate(datesPath(id), { replace: true })
+          return
         }
+        setLoadError(err instanceof ApiError ? err.message : 'Could not load tickets.')
       }
     })()
     return () => {
       active = false
     }
-  }, [id])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, departureId])
+
+  // A trip with several dates needs one chosen before the tiers mean
+  // anything — the server would refuse the order without it.
+  useEffect(() => {
+    if (fetchedEvent?.hasDepartures && !departureId) {
+      navigate(datesPath(id), { replace: true })
+    }
+  }, [fetchedEvent, departureId, id, navigate])
+
+  const departure = fetchedEvent?.departure ?? null
 
   const categories = fetchedEvent?.ticketCategories ?? []
   const maxPeople = fetchedEvent?.maxPeoplePerOrder ?? DEFAULT_MAX_PEOPLE
@@ -66,8 +89,9 @@ export function EventTickets() {
     if (tickets === 0) return
     navigate(`/checkout/${id}`, {
       // Whole categories travel, not just ids: checkout shows names and prices
-      // from them and sends the ids + quantities to order creation.
-      state: { cartLines: lines },
+      // from them and sends the ids + quantities to order creation. The chosen
+      // date goes too — checkout names it and sends its id with the order.
+      state: { cartLines: lines, departure },
     })
   }
 
@@ -91,9 +115,25 @@ export function EventTickets() {
         {event && (
           <div className="card-dark p-4 mb-5">
             <p className="font-body text-[16px] font-bold text-white">{event.name}</p>
-            <p className="mt-1 font-body text-[13px] text-cirkle-text-muted">
-              {formatEventDateTime(event.startsAt)}
-            </p>
+            {departure ? (
+              <div className="mt-1 flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-body text-[13px] text-white">{departureWhen(departure)}</p>
+                  <p className="font-body text-[13px] text-cirkle-text-muted">{departureReturn(departure)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate(datesPath(id))}
+                  className="shrink-0 font-body text-[13px] font-semibold text-cirkle-yellow hover:text-cirkle-yellow-hover transition-colors duration-200"
+                >
+                  Change date
+                </button>
+              </div>
+            ) : (
+              <p className="mt-1 font-body text-[13px] text-cirkle-text-muted">
+                {formatEventDateTime(event.startsAt)}
+              </p>
+            )}
             <p className="font-body text-[13px] text-cirkle-text-muted">{event.venueName}</p>
           </div>
         )}
@@ -123,7 +163,7 @@ export function EventTickets() {
                   Sold out
                 </p>
                 <p className="mt-1 font-body text-[13px] text-cirkle-text-muted">
-                  Every ticket type for this event has gone.
+                  {departure ? 'Every ticket type for this date has gone. Try another date.' : 'Every ticket type for this event has gone.'}
                 </p>
               </div>
             )}

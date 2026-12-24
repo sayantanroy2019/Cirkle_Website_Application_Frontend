@@ -6,6 +6,7 @@ import PersonAvatar from '../components/PersonAvatar.jsx'
 import AttendeeProfileSheet from '../components/AttendeeProfileSheet.jsx'
 import CreateProfilePrompt from '../components/CreateProfilePrompt.jsx'
 import { useBackOr } from '../lib/navigation.js'
+import { formatEventDay } from '../lib/format.js'
 
 const PAGE_SIZE = 50
 
@@ -27,12 +28,29 @@ export function EventAttendees() {
   // Social-proof threshold: below it the roster is hidden entirely. Reachable
   // here only by a direct URL, since the detail page hides the "See all" link.
   const [whosGoingHidden, setWhosGoingHidden] = useState(false)
+  // A trip with several dates (DEPARTURES.md, decision 6): who's going per
+  // date. The dates come from their own call; '' means every date.
+  const [departures, setDepartures] = useState([])
+  const [departureId, setDepartureId] = useState('')
+
+  useEffect(() => {
+    let active = true
+    api
+      .get(`/events/${id}/departures`)
+      .then((res) => active && setDepartures(res.departures ?? []))
+      .catch(() => {
+        /* no filter row, the roster still loads */
+      })
+    return () => {
+      active = false
+    }
+  }, [id])
 
   // Each row already carries the full profile card, so opening one costs no request.
   const loadPage = useCallback(
     async (nextOffset) => {
       const res = await api.get(`/events/${id}/attendees`, {
-        params: { limit: PAGE_SIZE, offset: nextOffset },
+        params: { limit: PAGE_SIZE, offset: nextOffset, ...(departureId ? { departure: departureId } : {}) },
       })
       setTotal(res.total)
       setProfileRequired(Boolean(res.profileRequired))
@@ -40,7 +58,7 @@ export function EventAttendees() {
       setOffset(nextOffset + res.data.length)
       setAttendees((prev) => (nextOffset === 0 ? res.data : [...prev, ...res.data]))
     },
-    [id],
+    [id, departureId],
   )
 
   useEffect(() => {
@@ -48,6 +66,8 @@ export function EventAttendees() {
     // Wrapped rather than called directly so the state updates land after the
     // await, not synchronously in the effect body.
     void (async () => {
+      setIsLoading(true)
+      setLoadError('')
       try {
         await loadPage(0)
       } catch (err) {
@@ -94,6 +114,31 @@ export function EventAttendees() {
       </header>
 
       <div className="px-4 py-4 max-w-[480px] mx-auto">
+        {departures.length > 0 && (
+          <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Departure date">
+            {[{ id: '', label: 'All dates' }, ...departures.map((d) => ({ id: d.id, label: formatEventDay(d.startsAt) }))].map((chip) => (
+              <button
+                key={chip.id || 'all'}
+                type="button"
+                role="tab"
+                aria-selected={departureId === chip.id}
+                onClick={() => {
+                  if (departureId === chip.id) return
+                  setAttendees([])
+                  setDepartureId(chip.id)
+                }}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 font-body text-[13px] font-semibold transition-colors duration-200 ${
+                  departureId === chip.id
+                    ? 'bg-cirkle-yellow text-cirkle-text-dark'
+                    : 'bg-cirkle-card border border-cirkle-border-card text-cirkle-text-muted hover:text-white'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {isLoading && (
           <p className="font-body text-[14px] text-cirkle-text-muted">Loading…</p>
         )}
@@ -111,7 +156,7 @@ export function EventAttendees() {
 
         {!isLoading && !loadError && !whosGoingHidden && total === 0 && (
           <p className="font-body text-[14px] text-cirkle-text-muted">
-            Nobody has booked yet. Be the first.
+            {departureId ? 'Nobody has booked this date yet. Be the first.' : 'Nobody has booked yet. Be the first.'}
           </p>
         )}
 

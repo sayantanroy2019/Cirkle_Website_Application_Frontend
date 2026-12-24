@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CalendarDays, MapPin } from 'lucide-react'
-import { formatPrice, formatEventDateTime } from '../../lib/format.js'
+import { formatPrice } from '../../lib/format.js'
+import { cardWhen } from '../../lib/departures.js'
 
 export function EventCard({ event, categoryLabel, onClick }) {
   const [bannerOk, setBannerOk] = useState(true)
@@ -39,7 +40,8 @@ export function EventCard({ event, categoryLabel, onClick }) {
         <h3 className="font-body text-base font-bold text-white">{event.name}</h3>
         <div className="mt-2 flex items-center gap-1.5 font-body text-[13px] text-cirkle-text-muted">
           <CalendarDays size={14} className="text-cirkle-yellow shrink-0" strokeWidth={2} />
-          <span>{formatEventDateTime(event.startsAt)}</span>
+          {/* A trip with several dates reads "Multiple dates · from 16 Jan". */}
+          <span>{cardWhen(event)}</span>
         </div>
         <div className="mt-1 flex items-center gap-1.5 font-body text-[13px] text-cirkle-text-muted">
           <MapPin size={14} className="text-cirkle-yellow shrink-0" strokeWidth={2} />

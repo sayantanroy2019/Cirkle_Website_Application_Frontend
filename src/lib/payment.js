@@ -23,16 +23,22 @@ export function estimateBreakdown(basePricePaise, platformFeePaise = 0) {
 // Preview a coupon — returns { valid, couponCode, breakdown }. Throws ApiError.
 // The cart is required: the discount previews against the whole cart's
 // price, exactly as the charge will compute it.
-export function validateCoupon(code, eventId, items) {
-  return api.post('/coupons/validate', { code, eventId, items })
+export function validateCoupon(code, eventId, items, departureId) {
+  const body = { code, eventId, items }
+  // A trip's date may carry its own prices — the preview must use them.
+  if (departureId) body.departureId = departureId
+  return api.post('/coupons/validate', body)
 }
 
 // Claim a hold + create (or resume) a Razorpay order. Returns OrderCreated,
 // whose `items` are the lines actually held (a resumed hold may differ from
 // what was just asked for). `items` is [{ eventTicketCategoryId, quantity }].
-export function createOrder(eventId, items, couponCode) {
+export function createOrder(eventId, items, couponCode, departureId) {
   const body = { eventId, items }
   if (couponCode) body.couponCode = couponCode
+  // The date chosen on a trip with several departures (DEPARTURES.md). The
+  // server requires it there and refuses it anywhere else.
+  if (departureId) body.departureId = departureId
   return api.post('/payments/orders', body)
 }
 

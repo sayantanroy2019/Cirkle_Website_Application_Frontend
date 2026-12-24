@@ -26,6 +26,7 @@ import EventDetail from './pages/EventDetail.jsx'
 import EventShortLink from './pages/EventShortLink.jsx'
 import EventAttendees from './pages/EventAttendees.jsx'
 import EventTickets from './pages/EventTickets.jsx'
+import EventDates from './pages/EventDates.jsx'
 import EditProfile from './pages/EditProfile.jsx'
 import Checkout from './pages/Checkout.jsx'
 import PaymentSuccess from './pages/PaymentSuccess.jsx'
@@ -176,6 +177,7 @@ function App() {
       {/* Short share link: cirkle.live/e/<code> → resolves and lands on the event. */}
       <Route path="/e/:code" element={<EventShortLink />} />
       <Route path="/events/:id/attendees" element={<RequireAuth><EventAttendees /></RequireAuth>} />
+      <Route path="/events/:id/dates" element={<RequireAuth><EventDates /></RequireAuth>} />
       <Route path="/events/:id/tickets" element={<RequireAuth><EventTickets /></RequireAuth>} />
       <Route path="/profile/edit" element={<RequireAuth><EditProfile /></RequireAuth>} />
       {/* The wallet's sub-pages stay full-page, with a back arrow to the wallet. */}

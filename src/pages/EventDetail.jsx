@@ -6,7 +6,8 @@ import { ArrowLeft, MapPin, CalendarDays, FileText, Share2, Check, ChevronRight 
 import { api, ApiError } from '../lib/api.js'
 import { useEventsStore, selectEventById } from '../store/eventsStore.js'
 import { useProfileStore } from '../store/profileStore.js'
-import { formatPrice, formatEventDay, formatEventTime, instagramUrl } from '../lib/format.js'
+import { formatPrice, instagramUrl } from '../lib/format.js'
+import { datesPath, eventWhen, heldDatesNote } from '../lib/departures.js'
 import BottomNav from '../components/BottomNav.jsx'
 import ArtistAvatar from '../components/ArtistAvatar.jsx'
 import InstagramIcon from '../components/InstagramIcon.jsx'
@@ -194,6 +195,7 @@ function EventCta({
   invitationStatus,
   isRequestingInvite,
   soldOut,
+  noDates,
   hasCategories,
   onChooseTicket,
   onViewTicket,
@@ -202,8 +204,9 @@ function EventCta({
   const base = 'px-6 py-3 text-[15px] font-bold tracking-wide uppercase'
 
   // Every buy path lands on the category page, so the reasons you can't get
-  // there are shared between open and invite-only events.
-  const blocked = soldOut ? 'Sold out' : !hasCategories ? 'Not yet available' : null
+  // there are shared between open and invite-only events. A trip whose
+  // dates have all gone has nothing to sell either.
+  const blocked = soldOut ? 'Sold out' : noDates ? 'No dates yet' : !hasCategories ? 'Not yet available' : null
   const buyButton = (label) =>
     blocked ? (
       <button type="button" disabled className={`btn-secondary ${base} opacity-40 pointer-events-none`}>
@@ -297,13 +300,18 @@ function requirementNote(requiredHandles, hasForm, eventType) {
 function EventInfoBlock({
   title,
   location,
-  day,
-  time,
+  when,
   price,
   organizerInstagram,
   requiredHandles,
   hasForm,
   userHasTicket,
+  // A trip with several dates (DEPARTURES.md): one ticket per date, so a
+  // ticket already held does not close the buy button — the date step marks
+  // the dates this person holds. `heldNote` names them under the price.
+  hasDepartures,
+  noDates,
+  heldNote,
   eventType,
   invitationStatus,
   isRequestingInvite,
@@ -315,6 +323,7 @@ function EventInfoBlock({
 }) {
   const showInviteNote = eventType === 'invite_only' && !userHasTicket
   const organizerIgUrl = instagramUrl(organizerInstagram)
+  const ctaHasTicket = userHasTicket && !hasDepartures
 
   return (
     <div className="bg-cirkle-black px-4 pt-3 pb-4">
@@ -327,7 +336,7 @@ function EventInfoBlock({
 
       <div className="flex items-center gap-2 mb-2">
         <CalendarDays size={15} strokeWidth={2} className="text-cirkle-text-muted flex-shrink-0" />
-        <span className="font-body text-[14px] font-normal text-cirkle-text-muted">{day} · {time}</span>
+        <span className="font-body text-[14px] font-normal text-cirkle-text-muted">{when}</span>
       </div>
 
       {/* Organizer's Instagram — deliberately understated: just the handle, linked out. */}
@@ -356,18 +365,32 @@ function EventInfoBlock({
             Changing the key remounts the component, so each CTA state gets a
             fresh element and there is no in-place mutation to leave a ghost. */}
         <EventCta
-          key={`${userHasTicket}|${invitationStatus ?? 'none'}|${soldOut}|${ticketCategories.length > 0}`}
-          userHasTicket={userHasTicket}
+          key={`${ctaHasTicket}|${invitationStatus ?? 'none'}|${soldOut}|${noDates}|${ticketCategories.length > 0}`}
+          userHasTicket={ctaHasTicket}
           eventType={eventType}
           invitationStatus={invitationStatus}
           isRequestingInvite={isRequestingInvite}
           soldOut={soldOut}
+          noDates={noDates}
           hasCategories={ticketCategories.length > 0}
           onChooseTicket={onChooseTicket}
           onViewTicket={onViewTicket}
           onRequestInvite={onRequestInvite}
         />
       </div>
+
+      {heldNote && (
+        <p className="mt-2 font-body text-[13px] text-cirkle-text-muted">
+          {heldNote}{' '}
+          <button
+            type="button"
+            onClick={onViewTicket}
+            className="font-semibold text-cirkle-yellow hover:text-cirkle-yellow-hover transition-colors duration-200"
+          >
+            View tickets →
+          </button>
+        </p>
+      )}
 
       {showInviteNote && (
         <p className="mt-2 font-body text-[13px] text-cirkle-text-muted">
@@ -911,7 +934,8 @@ export function EventDetail() {
       setGate({ missing, withForm: needsForm, intent: 'buy' })
       return
     }
-    navigate(`/events/${event.id}/tickets`)
+    // A trip with several dates: choose the date first (DEPARTURES.md).
+    navigate(event.hasDepartures ? datesPath(event.id) : `/events/${event.id}/tickets`)
   }
 
   // Auto-resume (deferred onboarding): finishing the profile steps returns
@@ -990,13 +1014,15 @@ export function EventDetail() {
             <EventInfoBlock
               title={event.name}
               location={location}
-              day={formatEventDay(event.startsAt)}
-              time={formatEventTime(event.startsAt)}
+              when={eventWhen(event)}
               price={entryPrice(event)}
               organizerInstagram={event.organizerInstagram}
               requiredHandles={requiredHandles}
               hasForm={Boolean(event.googleFormUrl)}
               userHasTicket={event.userHasTicket}
+              hasDepartures={Boolean(event.hasDepartures)}
+              noDates={Boolean(event.hasDepartures) && (event.departureCount ?? 0) === 0}
+              heldNote={heldDatesNote(event)}
               eventType={event.eventType}
               invitationStatus={event.invitationStatus}
               isRequestingInvite={isRequestingInvite}

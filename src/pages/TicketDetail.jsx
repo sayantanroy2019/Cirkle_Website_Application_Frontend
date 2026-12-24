@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarDays, MapPin, CheckCircle2 } from 'lucide-react'
 import QRCode from 'qrcode'
 import { api, ApiError } from '../lib/api.js'
 import { formatEventDateTime } from '../lib/format.js'
+import { departureReturn } from '../lib/departures.js'
 import { readCachedTicket, writeCachedTicket } from '../lib/ticketCache.js'
 
 const rupees = (paise) => `₹${(paise / 100).toLocaleString('en-IN')}`
@@ -179,6 +180,12 @@ export function TicketDetail() {
                 <CalendarDays size={16} className="text-cirkle-yellow shrink-0" strokeWidth={2} />
                 <span>{formatEventDateTime(ticket.event.startsAt)}</span>
               </div>
+              {/* A trip's date (DEPARTURES.md): the ticket is for this departure only. */}
+              {ticket.departure?.endsAt && (
+                <p className="ml-6 font-body text-[13px] text-cirkle-text-muted">
+                  {departureReturn(ticket.departure)} · This ticket is for this departure only.
+                </p>
+              )}
               <div className="flex items-start gap-2 font-body text-[14px] text-cirkle-text-light">
                 <MapPin size={16} className="text-cirkle-yellow shrink-0 mt-0.5" strokeWidth={2} />
                 <span>
