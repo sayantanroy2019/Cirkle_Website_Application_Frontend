@@ -45,6 +45,8 @@ const EVENT = {
   requireInstagram: false,
   requireLinkedin: false,
   googleFormUrl: null,
+  whatsappGroupUrl: null,
+  hasWhatsappGroup: false,
   promoPopup: null,
   userHasTicket: false,
   soldOut: false,
@@ -122,5 +124,61 @@ describe('Event page · a guest (PUBLIC-BROWSING.md)', () => {
     sessionStorage.setItem('cirkle-post-login-redirect', '/events/e1')
     await userEvent.click(screen.getByRole('button', { name: 'Buy ticket' }))
     expect(sessionStorage.getItem('cirkle-post-login-redirect')).toBe('/events/e1?resume=buy')
+  })
+})
+
+// The event's WhatsApp group (24 Dec 2026): a button right under the hero. A
+// logged-in user gets the invite link; a guest sees the same button and is
+// sent to log in, coming back to the event. No group, no button.
+describe('Event page · the WhatsApp group', () => {
+  it('a guest sees the button and is sent to log in, coming back to the event', async () => {
+    get.mockImplementation((url) => {
+      if (url === '/events/e1') return Promise.resolve({ event: { ...EVENT, whatsappGroupUrl: null, hasWhatsappGroup: true } })
+      return Promise.resolve({ data: [], total: 0, loginRequired: true, profileRequired: false, whosGoingHidden: false })
+    })
+    renderPage()
+    const button = await screen.findByRole('button', { name: /^Join WhatsApp group/ })
+    expect(button).toHaveTextContent('Log in to get the invite link.')
+    await userEvent.click(button)
+    expect(await screen.findByText('PHONE')).toBeInTheDocument()
+    expect(sessionStorage.getItem('cirkle-post-login-redirect')).toBe('/events/e1')
+  })
+
+  it('a logged-in user gets the invite link itself, opening outside the app', async () => {
+    useAuthStore.getState().setToken('member-token')
+    get.mockImplementation((url) => {
+      if (url === '/events/e1') {
+        return Promise.resolve({ event: { ...EVENT, whatsappGroupUrl: 'https://chat.whatsapp.com/Kx9bT2pQrS7LmN4vWy8Zab', hasWhatsappGroup: true } })
+      }
+      if (url === '/events/e1/attendees') return Promise.resolve({ data: [], total: 0, loginRequired: false, profileRequired: false, whosGoingHidden: false })
+      return Promise.resolve({})
+    })
+    renderPage()
+    const link = await screen.findByRole('link', { name: /^Join WhatsApp group/ })
+    expect(link).toHaveAttribute('href', 'https://chat.whatsapp.com/Kx9bT2pQrS7LmN4vWy8Zab')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    expect(link).toHaveTextContent('Meet the people going before the night.')
+  })
+
+  // The founder's rule (24 Dec 2026): the button exists only when an admin
+  // has filled the field. An empty field means nothing on the page, for a
+  // member and for a guest alike.
+  it('no group, no button — for a guest', async () => {
+    renderPage()
+    await screen.findByText('Jazz night')
+    expect(screen.queryByText(/WhatsApp group/)).not.toBeInTheDocument()
+  })
+
+  it('no group, no button — for a logged-in user', async () => {
+    useAuthStore.getState().setToken('member-token')
+    get.mockImplementation((url) => {
+      if (url === '/events/e1') return Promise.resolve({ event: EVENT })
+      if (url === '/events/e1/attendees') return Promise.resolve({ data: [], total: 0, loginRequired: false, profileRequired: false, whosGoingHidden: false })
+      return Promise.resolve({})
+    })
+    renderPage()
+    await screen.findByText('Jazz night')
+    expect(screen.queryByText(/WhatsApp group/)).not.toBeInTheDocument()
   })
 })

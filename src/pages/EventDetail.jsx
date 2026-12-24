@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 // Upload, Bookmark, Share2, MoreHorizontal are commented out along with the
 // share/save/more buttons below — add them back here when those are implemented.
-import { ArrowLeft, MapPin, CalendarDays, FileText, Share2, Check } from 'lucide-react'
+import { ArrowLeft, MapPin, CalendarDays, FileText, Share2, Check, ChevronRight } from 'lucide-react'
 import { api, ApiError } from '../lib/api.js'
 import { useEventsStore, selectEventById } from '../store/eventsStore.js'
 import { useProfileStore } from '../store/profileStore.js'
@@ -10,6 +10,7 @@ import { formatPrice, formatEventDay, formatEventTime, instagramUrl } from '../l
 import BottomNav from '../components/BottomNav.jsx'
 import ArtistAvatar from '../components/ArtistAvatar.jsx'
 import InstagramIcon from '../components/InstagramIcon.jsx'
+import WhatsAppIcon from '../components/WhatsAppIcon.jsx'
 import SocialHandlesDialog from '../components/SocialHandlesDialog.jsx'
 import PersonAvatar from '../components/PersonAvatar.jsx'
 import AttendeeProfileSheet from '../components/AttendeeProfileSheet.jsx'
@@ -145,6 +146,43 @@ function EventHero({ bannerUrl, name }) {
         */}
       </div>
     </div>
+  )
+}
+
+// ─── WhatsApp group ───────────────────────────────────────────────────────────
+// The event's group chat (founder's call, 24 Dec 2026). Sits right under the
+// hero, before the title, so it is the first thing after the picture: a hook,
+// not a footnote. A logged-in user gets the invite link itself, opening in
+// WhatsApp; a visitor who has not logged in sees the same button and is sent
+// to log in and brought back here — the server never gives a guest the link.
+function EventWhatsAppCta({ url, onLogIn }) {
+  const inner = (
+    <>
+      <span className="w-10 h-10 rounded-full bg-black/10 flex items-center justify-center flex-shrink-0" aria-hidden="true">
+        <WhatsAppIcon size={24} />
+      </span>
+      <span className="flex-1 min-w-0 text-left">
+        <span className="block font-body text-[15px] font-bold leading-tight">Join WhatsApp group</span>
+        <span className="block font-body text-[12.5px] leading-tight mt-0.5 opacity-80">
+          {url ? 'Meet the people going before the night.' : 'Log in to get the invite link.'}
+        </span>
+      </span>
+      <ChevronRight size={18} strokeWidth={2.5} className="flex-shrink-0" aria-hidden="true" />
+    </>
+  )
+  const className =
+    'mx-4 mt-1 mb-1 w-[calc(100%-2rem)] flex items-center gap-3 rounded-[14px] bg-[#25D366] px-4 py-3 text-cirkle-text-dark shadow-[0_8px_24px_rgba(37,211,102,0.25)] transition-all duration-200 hover:brightness-105 active:scale-[0.99]'
+  if (url) {
+    return (
+      <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
+        {inner}
+      </a>
+    )
+  }
+  return (
+    <button type="button" onClick={onLogIn} className={className}>
+      {inner}
+    </button>
   )
 }
 
@@ -940,6 +978,15 @@ export function EventDetail() {
         {event && (
           <>
             <EventHero bannerUrl={event.bannerUrl} name={event.name} />
+            {(event.whatsappGroupUrl || event.hasWhatsappGroup) && (
+              <EventWhatsAppCta
+                url={token ? (event.whatsappGroupUrl ?? null) : null}
+                onLogIn={() => {
+                  setRedirect(`/events/${id}`)
+                  navigate('/phone')
+                }}
+              />
+            )}
             <EventInfoBlock
               title={event.name}
               location={location}
