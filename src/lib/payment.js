@@ -33,12 +33,15 @@ export function validateCoupon(code, eventId, items, departureId) {
 // Claim a hold + create (or resume) a Razorpay order. Returns OrderCreated,
 // whose `items` are the lines actually held (a resumed hold may differ from
 // what was just asked for). `items` is [{ eventTicketCategoryId, quantity }].
-export function createOrder(eventId, items, couponCode, departureId) {
+export function createOrder(eventId, items, couponCode, departureId, useCashback = false) {
   const body = { eventId, items }
   if (couponCode) body.couponCode = couponCode
   // The date chosen on a trip with several departures (DEPARTURES.md). The
   // server requires it there and refuses it anywhere else.
   if (departureId) body.departureId = departureId
+  // Pay with Cirkle cashback first (WALLETSHOPS.md §4A.3): the server decides
+  // how much it covers and Razorpay collects the rest — `amount` is that rest.
+  if (useCashback) body.useCashback = true
   return api.post('/payments/orders', body)
 }
 

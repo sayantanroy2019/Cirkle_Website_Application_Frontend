@@ -4,6 +4,10 @@ import { ArrowLeft, Ticket, Loader2 } from 'lucide-react'
 import { api, ApiError } from '../lib/api.js'
 import { useEventsStore, selectEventById } from '../store/eventsStore.js'
 import { useProfileStore } from '../store/profileStore.js'
+import { useWalletSystemStore } from '../store/walletSystemStore.js'
+import { getCashbackQuote } from '../lib/walletSystems.js'
+import { cashbackPart } from '../lib/cashback.js'
+import UseCashback from '../components/wallet/UseCashback.jsx'
 import { formatEventDateTime } from '../lib/format.js'
 import {
   estimateBreakdown,
@@ -111,6 +115,12 @@ export function Checkout() {
   // The live hold behind the current attempt — drives the countdown shown after
   // a dismissed payment, so the user knows their ticket is still reserved.
   const [activeHold, setActiveHold] = useState(null)
+  // Paying with Cirkle cashback (WALLETSHOPS.md §4A.3): the server's quote for
+  // this total — whether tickets take cashback right now, and how much of
+  // the user's can go on this one — and the user's choice. The order
+  // response carries the final split; these only preview it.
+  const [cashbackQuote, setCashbackQuote] = useState(null)
+  const [useCashback, setUseCashback] = useState(false)
 
   useEffect(() => {
     fetchProfile()
@@ -149,6 +159,21 @@ export function Checkout() {
     (basePricePaise != null ? estimateBreakdown(basePricePaise, estimatedFeePaise) : null)
   const isBusy = phase !== 'idle' && phase !== 'pending'
 
+  // Ask again whenever the total changes (a coupon applied or removed). A
+  // failed quote means no cashback control, never a blocked checkout.
+  const quoteTotal = breakdown?.totalPaise ?? null
+  useEffect(() => {
+    if (!(quoteTotal > 0)) return undefined
+    let active = true
+    Promise.resolve()
+      .then(() => getCashbackQuote('ticket', quoteTotal))
+      .then((res) => { if (active) setCashbackQuote(res?.quote ?? null) })
+      .catch(() => { if (active) setCashbackQuote(null) })
+    return () => { active = false }
+  }, [quoteTotal])
+  const cashbackPaise = breakdown ? cashbackPart(cashbackQuote, useCashback, breakdown.totalPaise) : 0
+  const payablePaise = breakdown ? breakdown.totalPaise - cashbackPaise : 0
+
   const handleApplyCoupon = async () => {
     const code = couponInput.trim()
     if (!code || isApplying) return
@@ -183,8 +208,11 @@ export function Checkout() {
     setCouponError('')
   }
 
-  const goSuccess = (bookingRef, totalPaise) => {
-    navigate('/payment/success', { state: { bookingRef, eventId, totalPaise }, replace: true })
+  const goSuccess = (bookingRef, totalPaise, cashbackPaise = 0) => {
+    // Cashback may have landed on this ticket (WALLETSHOPS.md decision 17) or
+    // been spent on it (§4A.3): the Wallet tab refetches on its next open.
+    useWalletSystemStore.getState().invalidate()
+    navigate('/payment/success', { state: { bookingRef, eventId, totalPaise, cashbackPaise }, replace: true })
   }
 
   const handlePay = async () => {
@@ -210,7 +238,7 @@ export function Checkout() {
 
     let order
     try {
-      order = await createOrder(eventId, items, couponCode || undefined, departure?.id)
+      order = await createOrder(eventId, items, couponCode || undefined, departure?.id, cashbackPaise > 0)
     } catch (err) {
       setPhase('idle')
       // The social-handle gate — open the dialog instead of surfacing an error.
@@ -233,7 +261,16 @@ export function Checkout() {
       // fall into the already-has-a-ticket branch below and offer My Tickets.
       // too_many_people can only come from a stale bundle — the picker caps
       // the cart itself — but it gets the same "adjust your cart" exit.
-      if (isDepartureProblem(code)) {
+      if (code === 'cashback_unavailable') {
+        // The quote went stale — a switch flipped, the minimum changed, the
+        // cashback was spent elsewhere. Turn it off, ask again, and let the
+        // user pay the whole amount the usual way.
+        setUseCashback(false)
+        getCashbackQuote('ticket', breakdown.totalPaise)
+          .then((res) => setCashbackQuote(res?.quote ?? null))
+          .catch(() => setCashbackQuote(null))
+        setPayError(msg)
+      } else if (isDepartureProblem(code)) {
         setDepartureProblem(msg)
       } else if (code === 'category_sold_out' || code === 'not_available_for_sale' || code === 'too_many_people') {
         setCategoryUnavailable(msg)
@@ -246,6 +283,13 @@ export function Checkout() {
       } else {
         setPayError(msg)
       }
+      return
+    }
+
+    // Cashback covered the whole price (the cap is off): the server issued
+    // the ticket on the spot and there is nothing for Razorpay to collect.
+    if (order.paid) {
+      goSuccess(order.bookingRef, order.totalPaise ?? order.amount, order.cashbackPaise ?? 0)
       return
     }
 
@@ -299,14 +343,14 @@ export function Checkout() {
     setPhase('verifying')
     try {
       const v = await verifyPayment(handlerRes)
-      goSuccess(v.bookingRef, order.amount)
+      goSuccess(v.bookingRef, order.totalPaise ?? order.amount, order.cashbackPaise ?? 0)
       return
     } catch {
       // The relay failed — NOT the payment. Fall back to polling (Channel B).
       setPhase('polling')
       const polled = await pollOrderUntilPaid(order.orderId)
       if (polled && polled.status === 'paid') {
-        goSuccess(polled.bookingRef, order.amount)
+        goSuccess(polled.bookingRef, order.totalPaise ?? order.amount, order.cashbackPaise ?? 0)
       } else {
         setPhase('pending')
       }
@@ -469,6 +513,15 @@ export function Checkout() {
               <span className="font-body text-[16px] font-bold text-white">Total</span>
               <span className="font-body text-[18px] font-bold text-white">{rupees(breakdown.totalPaise)}</span>
             </div>
+            {cashbackPaise > 0 && (
+              <>
+                <Row label="Cirkle cashback" value={`− ${rupees(cashbackPaise)}`} accent />
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="font-body text-[14px] font-semibold text-white">You pay</span>
+                  <span className="font-body text-[16px] font-bold text-white">{payablePaise > 0 ? rupees(payablePaise) : 'Nothing'}</span>
+                </div>
+              </>
+            )}
             {breakdown.estimated && (
               <p className="mt-1 font-body text-[12px] text-cirkle-text-muted">
                 Final amount is confirmed at payment.
@@ -476,6 +529,9 @@ export function Checkout() {
             )}
           </div>
         )}
+
+        {/* Use cashback (WALLETSHOPS.md §4A.3) — only when tickets take it and the user holds some. */}
+        <UseCashback quote={cashbackQuote} on={useCashback} onChange={setUseCashback} disabled={isBusy} />
 
         <div className="flex-1" />
 
@@ -623,8 +679,10 @@ export function Checkout() {
                 <Loader2 size={18} className="animate-spin" strokeWidth={2} />
                 {phase === 'verifying' || phase === 'polling' ? 'Confirming your payment…' : 'Starting…'}
               </span>
+            ) : cashbackPaise > 0 && payablePaise === 0 ? (
+              'Pay with cashback'
             ) : (
-              `Pay ${breakdown ? rupees(breakdown.totalPaise) : ''}`
+              `Pay ${breakdown ? rupees(payablePaise) : ''}`
             )}
           </button>
         )}

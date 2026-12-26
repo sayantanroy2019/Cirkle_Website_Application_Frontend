@@ -30,6 +30,8 @@ vi.mock('../../lib/api.js', () => ({
 }))
 const openRazorpayCheckout = vi.fn()
 vi.mock('../../lib/payment.js', () => ({ openRazorpayCheckout: (...a) => openRazorpayCheckout(...a) }))
+const getCashbackQuote = vi.fn()
+vi.mock('../../lib/walletSystems.js', () => ({ getCashbackQuote: (...a) => getCashbackQuote(...a) }))
 vi.mock('../../store/profileStore.js', () => ({ useProfileStore: (sel) => sel({ profile: { firstName: 'Sam' }, fetchProfile: () => {} }) }))
 
 import { usePlansStore } from '../../store/plansStore.js'
@@ -60,8 +62,9 @@ function renderPage() {
 }
 
 beforeEach(() => {
-  getPlan.mockReset(); getPlanBill.mockReset(); payBill.mockReset(); verifyBillPayment.mockReset(); openRazorpayCheckout.mockReset()
+  getPlan.mockReset(); getPlanBill.mockReset(); payBill.mockReset(); verifyBillPayment.mockReset(); openRazorpayCheckout.mockReset(); getCashbackQuote.mockReset()
   getPlan.mockResolvedValue({ plan })
+  getCashbackQuote.mockResolvedValue({ quote: null })
   usePlansStore.setState({ plansById: {} })
 })
 
@@ -95,7 +98,7 @@ describe('Pay bill', () => {
     expect(screen.getByRole('button', { name: 'Discount applied' })).toBeInTheDocument()
     expect(screen.getByText('− ₹400')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Pay ₹1,600' }))
-    await waitFor(() => expect(payBill).toHaveBeenCalledWith('p1', { amountPaise: 200000, applyDiscount: true }))
+    await waitFor(() => expect(payBill).toHaveBeenCalledWith('p1', { amountPaise: 200000, applyDiscount: true, useCashback: false }))
     expect(await screen.findByText('PAYMENTS PAGE')).toBeInTheDocument()   // the figures are the Payments page's own tests
     expect(screen.queryByRole('button', { name: 'Pay more' })).not.toBeInTheDocument()
   })
@@ -122,5 +125,93 @@ describe('Pay bill', () => {
     getPlanBill.mockRejectedValue(new ApiError('Only people going to this plan can see its bill.', 403, { error: 'not_in_plan' }))
     renderPage()
     expect(await screen.findByText('Only for people going')).toBeInTheDocument()
+  })
+})
+
+describe('Pay bill · cashback (WALLETSHOPS.md §4A.2)', () => {
+  it("says what this payment earns under the total — the venue's rule on what is charged — and nothing without a rule", async () => {
+    getPlan.mockResolvedValue({ plan: { ...plan, venue: { ...plan.venue, cashback: { type: 'flat', amountPaise: 5000 } } } })
+    getPlanBill.mockResolvedValue({ bill: bill() })
+    const first = renderPage()
+    expect(await screen.findByText('Left to pay')).toBeInTheDocument()
+    // ₹2,000 left, paid in full: the flat ₹50.
+    expect(await screen.findByText('You earn ₹50 back as Cirkle cashback on this payment.')).toBeInTheDocument()
+    // ₹30 of it: capped at what is paid.
+    await userEvent.setup().clear(screen.getByLabelText('How much are you paying?'))
+    await userEvent.setup().type(screen.getByLabelText('How much are you paying?'), '30')
+    expect(screen.getByText('You earn ₹30 back as Cirkle cashback on this payment.')).toBeInTheDocument()
+    first.unmount()
+
+    getPlan.mockResolvedValue({ plan })
+    usePlansStore.setState({ plansById: {} })
+    renderPage()
+    expect(await screen.findByText('Left to pay')).toBeInTheDocument()
+    expect(screen.queryByText(/Cirkle cashback/)).not.toBeInTheDocument()
+  })
+})
+
+// Paying the bill with Cirkle cashback (WALLETSHOPS.md §4A.3, decisions 13
+// and 14): the poster is quoted under the host switch and everyone else under
+// the joiner's; on, the split shows and the payment asks for cashback; a
+// wholly covered share skips Razorpay; what is earned is on the money part.
+describe('Pay bill — paying with cashback (WALLETSHOPS.md §4A.3)', () => {
+  const allowed = { allowed: true, reason: 'ok', availablePaise: 150000, usablePaise: 100000, capPercent: 50, minPurchasePaise: 0 }
+
+  it('quotes the joiner for the amount being paid, shows the split when on, and asks for cashback', async () => {
+    getPlanBill.mockResolvedValue({ bill: bill() })
+    getCashbackQuote.mockResolvedValue({ quote: allowed })
+    payBill.mockResolvedValue({
+      payment: { id: 'bp2', grossPaise: 200000, discountPct: 0, discountPaise: 0, chargedPaise: 200000, cashbackPaise: 100000, moneyPaise: 100000, status: 'created' },
+      order: { razorpayOrderId: 'order_1', amount: 100000, currency: 'INR' }, paid: false,
+    })
+    openRazorpayCheckout.mockResolvedValue({ razorpay_order_id: 'order_1', razorpay_payment_id: 'pay_1', razorpay_signature: 'sig' })
+    verifyBillPayment.mockResolvedValue({ payment: { id: 'bp2', chargedPaise: 200000, cashbackPaise: 100000, status: 'paid' }, bill: bill({ paidPaise: 300000, remainingPaise: 0 }) })
+    renderPage()
+    const toggle = await screen.findByRole('switch', { name: /Use Cirkle cashback/ })
+    await waitFor(() => expect(getCashbackQuote).toHaveBeenCalledWith('planJoiner', 200000))
+    expect(screen.getByText('₹1,000 of your ₹1,500 cashback goes on this.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pay ₹2,000' })).toBeInTheDocument()
+
+    const user = userEvent.setup()
+    await user.click(toggle)
+    expect(screen.getByText('− ₹1,000')).toBeInTheDocument()
+    expect(screen.getByText('You pay now')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Pay ₹1,000' }))
+    await waitFor(() => expect(payBill).toHaveBeenCalledWith('p1', { amountPaise: 200000, applyDiscount: false, useCashback: true }))
+    await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(expect.objectContaining({ order: expect.objectContaining({ amount: 100000 }) })))
+    expect(await screen.findByText('PAYMENTS PAGE')).toBeInTheDocument()
+  })
+
+  it('the poster is quoted under the host switch', async () => {
+    getPlan.mockResolvedValue({ plan: { ...plan, isPoster: true } })
+    getPlanBill.mockResolvedValue({ bill: bill() })
+    renderPage()
+    await waitFor(() => expect(getCashbackQuote).toHaveBeenCalledWith('planHost', 200000))
+  })
+
+  it('a share covered wholly by cashback is paid without Razorpay', async () => {
+    getPlanBill.mockResolvedValue({ bill: bill() })
+    getCashbackQuote.mockResolvedValue({ quote: { ...allowed, usablePaise: 200000, availablePaise: 250000, capPercent: 100 } })
+    payBill.mockResolvedValue({
+      payment: { id: 'bp3', chargedPaise: 200000, cashbackPaise: 200000, moneyPaise: 0, status: 'paid' },
+      order: null, paid: true, bill: bill({ paidPaise: 300000, remainingPaise: 0 }),
+    })
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('switch', { name: /Use Cirkle cashback/ }))
+    expect(screen.getByText('Nothing')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Pay with cashback' }))
+    expect(await screen.findByText('PAYMENTS PAGE')).toBeInTheDocument()
+    expect(openRazorpayCheckout).not.toHaveBeenCalled()
+  })
+
+  it('what the payment earns is on the money part only (decision 13)', async () => {
+    getPlan.mockResolvedValue({ plan: { ...plan, venue: { ...plan.venue, cashback: { type: 'percent', percent: 10 } } } })
+    getPlanBill.mockResolvedValue({ bill: bill() })
+    getCashbackQuote.mockResolvedValue({ quote: allowed })
+    renderPage()
+    expect(await screen.findByText('You earn ₹200 back as Cirkle cashback on this payment.')).toBeInTheDocument()
+    await userEvent.setup().click(await screen.findByRole('switch', { name: /Use Cirkle cashback/ }))
+    expect(screen.getByText('You earn ₹100 back as Cirkle cashback on this payment.')).toBeInTheDocument()
   })
 })

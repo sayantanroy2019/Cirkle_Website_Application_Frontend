@@ -197,7 +197,7 @@ export function PlanPayments() {
               {justPaid && (
                 <div className="flex items-center gap-2 pb-2.5 mb-2.5 border-b border-cirkle-border">
                   <CheckCircle2 size={20} className="text-cirkle-yellow shrink-0" strokeWidth={2} />
-                  <p className="font-body text-[14px] font-bold text-white">Your payment of {rupees(justPaid.chargedPaise)} went through</p>
+                  <p className="font-body text-[14px] font-bold text-white">Your payment of {rupees(justPaid.chargedPaise)} went through{justPaid.cashbackPaise > 0 ? ` · ${rupees(justPaid.cashbackPaise)} from your cashback` : ''}</p>
                 </div>
               )}
               <p className="font-body text-[11px] font-bold uppercase tracking-[.12em] text-cirkle-text-muted">What you have paid</p>
@@ -226,7 +226,7 @@ export function PlanPayments() {
                     <div className="min-w-0">
                       <p className="text-[14px] text-white truncate">{p.firstName ?? 'A member'}{p.isViewer ? ' (you)' : ''}</p>
                       <p className="text-[12px] text-cirkle-text-muted">
-                        {formatPlanTime(paidTime(p))}{p.discountPaise > 0 ? ` · covers ${rupees(p.grossPaise)} · ${p.discountPct}% off` : ''}
+                        {formatPlanTime(paidTime(p))}{p.discountPaise > 0 ? ` · covers ${rupees(p.grossPaise)} · ${p.discountPct}% off` : ''}{p.cashbackPaise > 0 ? ` · ${rupees(p.cashbackPaise)} cashback` : ''}
                       </p>
                     </div>
                     <span className="text-[15px] font-semibold text-white whitespace-nowrap">{rupees(p.chargedPaise)}</span>

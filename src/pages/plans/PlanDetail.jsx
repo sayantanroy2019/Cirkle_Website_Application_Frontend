@@ -6,6 +6,7 @@ import {
   getPlan, requestToJoin, rupees, partyText, formatPlanWhen, formatPlanTime, ACCESS_LABELS, initialOf, joinPricePaise,
 } from '../../lib/plans.js'
 import { formatEventDateTime } from '../../lib/format.js'
+import { earnLine } from '../../lib/cashback.js'
 import { usePlansStore } from '../../store/plansStore.js'
 import { useGateStore } from '../../store/gateStore.js'
 import { useBackOr } from '../../lib/navigation.js'
@@ -348,6 +349,11 @@ export function PlanDetail() {
           <p className="mt-3 font-body text-[13px] text-cirkle-yellow">
             {plan.discountPct}% off the bill at {plan.venue.name} for a group this size
             {plan.bill ? (plan.bill.discountUnlocked ? ' · unlocked, every pass scanned.' : ` · unlocks once every pass is scanned (${plan.bill.partiesScanned} of ${plan.bill.partiesTotal}).`) : '.'}
+          </p>
+        )}
+        {plan.venue.cashback && (
+          <p className="mt-3 font-body text-[13px] text-cirkle-yellow">
+            {earnLine(plan.venue.cashback)} when you pay the bill at {plan.venue.name} in the app.
           </p>
         )}
       </section>

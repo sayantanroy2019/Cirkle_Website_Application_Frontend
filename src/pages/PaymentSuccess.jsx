@@ -10,6 +10,8 @@ export function PaymentSuccess() {
   const { state } = useLocation()
   const bookingRef = state?.bookingRef
   const totalPaise = state?.totalPaise
+  // The part paid with Cirkle cashback (WALLETSHOPS.md §4A.3), 0 when none.
+  const cashbackPaise = state?.cashbackPaise ?? 0
   const eventId = state?.eventId
 
   // The money event. eventID = booking ref, the SAME id the backend's
@@ -55,6 +57,11 @@ export function PaymentSuccess() {
         {totalPaise != null && (
           <p className="mt-3 font-body text-[13px] text-cirkle-text-muted">
             Paid <span className="font-bold text-white">{rupees(totalPaise)}</span>
+            {cashbackPaise > 0 && (
+              <>
+                {' '}· <span className="font-bold text-white">{rupees(cashbackPaise)}</span> from your cashback
+              </>
+            )}
           </p>
         )}
 

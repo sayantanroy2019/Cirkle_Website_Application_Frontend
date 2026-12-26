@@ -7,6 +7,7 @@ import { api, ApiError } from '../lib/api.js'
 import { useEventsStore, selectEventById } from '../store/eventsStore.js'
 import { useProfileStore } from '../store/profileStore.js'
 import { formatPrice, instagramUrl } from '../lib/format.js'
+import { earnLine } from '../lib/cashback.js'
 import { datesPath, eventWhen, heldDatesNote } from '../lib/departures.js'
 import BottomNav from '../components/BottomNav.jsx'
 import ArtistAvatar from '../components/ArtistAvatar.jsx'
@@ -312,6 +313,9 @@ function EventInfoBlock({
   hasDepartures,
   noDates,
   heldNote,
+  // The event's cashback rule (WALLETSHOPS.md decision 17), sent only while
+  // the wallet switch is at Wallet Cashback; null draws nothing.
+  cashback,
   eventType,
   invitationStatus,
   isRequestingInvite,
@@ -378,6 +382,10 @@ function EventInfoBlock({
           onRequestInvite={onRequestInvite}
         />
       </div>
+
+      {cashback && (
+        <p className="mt-2 font-body text-[13px] text-cirkle-yellow">{earnLine(cashback)} on this ticket.</p>
+      )}
 
       {heldNote && (
         <p className="mt-2 font-body text-[13px] text-cirkle-text-muted">
@@ -1023,6 +1031,7 @@ export function EventDetail() {
               hasDepartures={Boolean(event.hasDepartures)}
               noDates={Boolean(event.hasDepartures) && (event.departureCount ?? 0) === 0}
               heldNote={heldDatesNote(event)}
+              cashback={event.cashback ?? null}
               eventType={event.eventType}
               invitationStatus={event.invitationStatus}
               isRequestingInvite={isRequestingInvite}
