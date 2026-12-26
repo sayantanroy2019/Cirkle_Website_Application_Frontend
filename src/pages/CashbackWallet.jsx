@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Gift, Receipt } from 'lucide-react'
+import { Gift, Receipt, Info } from 'lucide-react'
 import { ApiError } from '../lib/api.js'
 import { useWalletSystemStore } from '../store/walletSystemStore.js'
-import { getCashbackHistory, expiryLine, formatExpiryDate } from '../lib/walletSystems.js'
+import { getCashbackHistory, expiryLine, formatExpiryDate, conditionLines } from '../lib/walletSystems.js'
 import { formatRupees, formatWhen } from '../lib/wallet.js'
 
 /**
@@ -12,6 +12,8 @@ import { formatRupees, formatWhen } from '../lib/wallet.js'
  *
  *   1  Cashback — what the user can spend, and the soonest expiry
  *   2  History — every grant, spend, expiry and refund, newest first
+ *   3  How cashback works — the conditions, from the live settings; the
+ *      cashback_earned WhatsApp sends people here to read them
  *
  * Nobody adds money here. Cashback is Cirkle's promise, spendable on tickets
  * and bills, never on plan tokens, never withdrawable (§4A.4). The copy never
@@ -106,6 +108,23 @@ export function CashbackWallet() {
             </ul>
           )}
         </div>
+      </section>
+
+      <section className="card-dark p-5 hover:translate-y-0" aria-labelledby="cashback-conditions">
+        <div className="flex items-center gap-3">
+          <span className="w-9 h-9 rounded-full bg-cirkle-yellow/15 flex items-center justify-center shrink-0">
+            <Info size={18} className="text-cirkle-yellow" strokeWidth={2} aria-hidden="true" />
+          </span>
+          <h2 id="cashback-conditions" className="font-body text-[15px] font-bold text-white">How cashback works</h2>
+        </div>
+        <ul className="mt-3 space-y-2">
+          {conditionLines(cashback).map((line) => (
+            <li key={line} className="flex gap-2 font-body text-[13px] leading-relaxed text-cirkle-text-light">
+              <span aria-hidden="true" className="text-cirkle-yellow">•</span>
+              <span>{line}</span>
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   )
