@@ -21,6 +21,8 @@ const stag = { id: 'c-stag', categoryName: 'Stag', pricePaise: 59900, admitsCoun
 const couple = { id: 'c-couple', categoryName: 'Couple Pass', pricePaise: 89900, admitsCount: 2 }
 
 const validateCoupon = vi.fn()
+const getCashbackQuote = vi.fn()
+vi.mock('../lib/walletSystems.js', () => ({ getCashbackQuote: (...a) => getCashbackQuote(...a) }))
 vi.mock('../lib/payment.js', async (importOriginal) => {
   const mod = await importOriginal()
   return {
@@ -199,7 +201,7 @@ describe('Checkout — a trip with several dates (DEPARTURES.md)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /^Pay/ }))
     await waitFor(() =>
-      expect(createOrder).toHaveBeenCalledWith('ev1', [{ eventTicketCategoryId: 'c-stag', quantity: 1 }], undefined, 'd1'),
+      expect(createOrder).toHaveBeenCalledWith('ev1', [{ eventTicketCategoryId: 'c-stag', quantity: 1 }], undefined, 'd1', false),
     )
     expect(await screen.findByText('Payment cancelled. You can try again.')).toBeInTheDocument()
   })
@@ -215,5 +217,100 @@ describe('Checkout — a trip with several dates (DEPARTURES.md)', () => {
     expect(screen.getByText('That date has been cancelled')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Choose another date' }))
     expect(await screen.findByText('DATES')).toBeInTheDocument()
+  })
+})
+
+// Paying with Cirkle cashback (WALLETSHOPS.md §4A.3): the server's quote
+// decides whether the switch appears and how much it covers; on, the split
+// shows and the order asks for cashback; a whole-price cover skips Razorpay;
+// a stale quote at order time turns the switch off with the server's reason.
+describe('Checkout — paying with cashback (WALLETSHOPS.md §4A.3)', () => {
+  const items = [{ eventTicketCategoryId: 'c-stag', quantity: 1 }]
+  const allowed = { allowed: true, reason: 'ok', availablePaise: 50000, usablePaise: 29500, capPercent: 50, minPurchasePaise: 0 }
+
+  function renderWithSuccess() {
+    return render(
+      <MemoryRouter initialEntries={[{ pathname: '/checkout/ev1', state: { cartLines: [{ category: stag, quantity: 1 }] } }]}>
+        <Routes>
+          <Route path="/checkout/:eventId" element={<Checkout />} />
+          <Route path="/payment/success" element={<p>SUCCESS</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  beforeEach(() => {
+    createOrder.mockReset()
+    openRazorpayCheckout.mockReset()
+    getCashbackQuote.mockReset()
+  })
+
+  it('offers the switch when the quote allows it; on, the split shows and the order asks for cashback', async () => {
+    getCashbackQuote.mockResolvedValue({ quote: allowed })
+    createOrder.mockResolvedValue({ orderId: 'o1', razorpayOrderId: 'rzp_1', amount: 43542, totalPaise: 73042, cashbackPaise: 29500, paid: false, resumed: false, items })
+    openRazorpayCheckout.mockRejectedValue({ dismissed: true })
+    renderWithSuccess()
+    const toggle = await screen.findByRole('switch', { name: /Use Cirkle cashback/ })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText('₹295 of your ₹500 cashback goes on this.')).toBeInTheDocument()
+    await waitFor(() => expect(getCashbackQuote).toHaveBeenCalledWith('ticket', 73042))
+    expect(screen.queryByText('− ₹295')).not.toBeInTheDocument()
+
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('− ₹295')).toBeInTheDocument()
+    expect(screen.getByText('You pay')).toBeInTheDocument()
+    expect(screen.getByText('₹435.42')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Pay ₹435.42' }))
+    await waitFor(() => expect(createOrder).toHaveBeenCalledWith('ev1', items, undefined, undefined, true))
+    await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(expect.objectContaining({ order: expect.objectContaining({ amount: 43542 }) })))
+  })
+
+  it('below the minimum the switch is shown but cannot be turned on, and says what unlocks it', async () => {
+    getCashbackQuote.mockResolvedValue({ quote: { allowed: false, reason: 'below_minimum', availablePaise: 50000, usablePaise: 0, capPercent: 50, minPurchasePaise: 100000 } })
+    renderWithSuccess()
+    expect(await screen.findByText('Cashback can be used on purchases of ₹1,000 or more.')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: /Use Cirkle cashback/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Pay ₹/ })).toBeInTheDocument()
+  })
+
+  it('nothing is offered when tickets do not take cashback or the user holds none', async () => {
+    getCashbackQuote.mockResolvedValue({ quote: { allowed: false, reason: 'avenue_off', availablePaise: 0, usablePaise: 0 } })
+    const { unmount } = renderWithSuccess()
+    await waitFor(() => expect(getCashbackQuote).toHaveBeenCalled())
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    unmount()
+
+    getCashbackQuote.mockReset()
+    getCashbackQuote.mockResolvedValue({ quote: { allowed: false, reason: 'no_cashback', availablePaise: 0, usablePaise: 0 } })
+    renderWithSuccess()
+    await waitFor(() => expect(getCashbackQuote).toHaveBeenCalled())
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it('cashback covering the whole price lands on the success page without Razorpay', async () => {
+    getCashbackQuote.mockResolvedValue({ quote: { ...allowed, usablePaise: 100000, availablePaise: 100000, capPercent: 100 } })
+    createOrder.mockResolvedValue({ orderId: 'o1', razorpayOrderId: 'cashback_1', amount: 0, totalPaise: 73042, cashbackPaise: 73042, paid: true, bookingRef: 'CRKL-1', resumed: false, items })
+    renderWithSuccess()
+    await userEvent.click(await screen.findByRole('switch', { name: /Use Cirkle cashback/ }))
+    expect(screen.getByText('Nothing')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Pay with cashback' }))
+    expect(await screen.findByText('SUCCESS')).toBeInTheDocument()
+    expect(openRazorpayCheckout).not.toHaveBeenCalled()
+  })
+
+  it('a stale quote at order time turns the switch off and shows the server’s reason', async () => {
+    getCashbackQuote.mockResolvedValueOnce({ quote: allowed }).mockResolvedValue({ quote: { allowed: false, reason: 'avenue_off', availablePaise: 50000, usablePaise: 0 } })
+    const err = new ApiError('Cashback can’t be used on tickets right now.')
+    err.status = 409
+    err.code = 'cashback_unavailable'
+    createOrder.mockRejectedValue(err)
+    renderWithSuccess()
+    await userEvent.click(await screen.findByRole('switch', { name: /Use Cirkle cashback/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Pay/ }))
+    expect(await screen.findByText('Cashback can’t be used on tickets right now.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('switch')).not.toBeInTheDocument())
+    expect(screen.queryByText('− ₹295')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pay ₹730.42' })).toBeInTheDocument()
   })
 })

@@ -8,6 +8,12 @@ import { formatRupees } from './wallet.js'
  */
 export const getWalletSystems = () => api.get('/wallet-systems')
 export const getCashbackHistory = (params = {}) => api.get('/wallet-systems/history', { params: { bucket: 'cashback', ...params } })
+/**
+ * Whether, and how much, cashback can go on a purchase of `totalPaise` at
+ * this place (WALLETSHOPS.md §4A.3): 'ticket' | 'planHost' | 'planJoiner'.
+ * → { quote: { allowed, reason, availablePaise, usablePaise, capPercent, minPurchasePaise } }
+ */
+export const getCashbackQuote = (avenue, totalPaise) => api.get('/wallet-systems/quote', { params: { avenue, totalPaise } })
 
 export function formatExpiryDate(iso) {
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })

@@ -7,6 +7,10 @@ import { openRazorpayCheckout } from '../../lib/payment.js'
 import { usePlansStore } from '../../store/plansStore.js'
 import { useProfileStore } from '../../store/profileStore.js'
 import { useBackOr } from '../../lib/navigation.js'
+import { cashbackFor, cashbackPart } from '../../lib/cashback.js'
+import { getCashbackQuote } from '../../lib/walletSystems.js'
+import UseCashback from '../../components/wallet/UseCashback.jsx'
+import { useWalletSystemStore } from '../../store/walletSystemStore.js'
 import PlanScreen from '../../components/plans/PlanScreen.jsx'
 
 /**
@@ -40,6 +44,11 @@ export function PayBill() {
   const [forbidden, setForbidden] = useState(false)
   const [typed, setTyped] = useState(null)          // rupees as typed; null until the user touches the field
   const [applyDiscount, setApplyDiscount] = useState(false)
+  // Paying with Cirkle cashback (WALLETSHOPS.md §4A.3): the server's quote
+  // for what is being paid, and the user's choice. The payment carries the
+  // final split; these only preview it.
+  const [quote, setQuote] = useState(null)
+  const [useCashback, setUseCashback] = useState(false)
   // idle | creating | awaiting | verifying | polling | pending
   const [phase, setPhase] = useState('idle')
   const [payError, setPayError] = useState('')
@@ -70,12 +79,44 @@ export function PayBill() {
   const pct = applyDiscount && unlocked ? bill.discountPct : 0
   const discountPaise = amountPaise ? Math.round((amountPaise * pct) / 100) : 0
   const toPay = amountPaise ? amountPaise - discountPaise : 0
+  // The poster spends under the host switch, everyone else under the
+  // joiner's (decision 14). The quote is for the amount after the discount,
+  // which is what the bill is charged.
+  const avenue = plan ? (plan.isPoster ? 'planHost' : 'planJoiner') : null
+  const quotable = !!avenue && toPay >= 100 && !bill?.settled
+  // The last quote stands while a new amount is being typed; the part it
+  // yields is clamped to what is being paid, so the figures never overshoot.
+  const cashbackQuote = quotable ? quote : null
+  const cashbackPaise = cashbackPart(cashbackQuote, useCashback, toPay)
+  const moneyPaise = toPay - cashbackPaise
+  // What this payment earns back (WALLETSHOPS.md decisions 13 and 16): the
+  // venue's rule on what Razorpay will collect, never on the cashback part.
+  // The plan carries the rule only while the wallet switch is at Wallet
+  // Cashback, so 0 means nothing to say.
+  const earnPaise = cashbackFor(plan?.venue?.cashback, moneyPaise)
   const amountError = amount !== '' && (amountPaise === null || amountPaise < 100) ? 'Enter at least ₹1.' : ''
   const isBusy = phase !== 'idle' && phase !== 'pending'
   const settled = !!bill?.settled
 
+  // Ask the server about cashback for this amount, a moment after the user
+  // stops typing. A failed quote means no cashback control, never a blocked
+  // payment.
+  useEffect(() => {
+    if (!quotable) return undefined
+    let active = true
+    const t = setTimeout(() => {
+      Promise.resolve()
+        .then(() => getCashbackQuote(avenue, toPay))
+        .then((res) => { if (active) setQuote(res?.quote ?? null) })
+        .catch(() => { if (active) setQuote(null) })
+    }, 300)
+    return () => { active = false; clearTimeout(t) }
+  }, [quotable, avenue, toPay])
+
   const paid = (payment, freshBill) => {
     setBill(freshBill)
+    // Cashback may have landed: the Wallet tab refetches on its next open.
+    useWalletSystemStore.getState().invalidate()
     navigate(`/plans/${id}/payments`, { replace: true, state: { payment, bill: freshBill } })
   }
 
@@ -86,17 +127,26 @@ export function PayBill() {
     setPhase('creating')
     let created
     try {
-      created = await payBill(id, { amountPaise, applyDiscount: applyDiscount && unlocked })
+      created = await payBill(id, { amountPaise, applyDiscount: applyDiscount && unlocked, useCashback: cashbackPaise > 0 })
     } catch (err) {
       setPhase('idle')
       if (err instanceof ApiError && (err.code === 'discount_locked' || err.code === 'settled')) {
         try { const { bill: fresh } = await getPlanBill(id); setBill(fresh) } catch { /* keep what we have */ }
         if (err.code === 'discount_locked') setApplyDiscount(false)
       }
+      if (err instanceof ApiError && err.code === 'cashback_unavailable') {
+        // The quote went stale — a switch flipped, the minimum changed, the
+        // cashback was spent elsewhere. Turn it off and ask again.
+        setUseCashback(false)
+        getCashbackQuote(avenue, toPay).then((res) => setQuote(res?.quote ?? null)).catch(() => setQuote(null))
+      }
       setPayError(err instanceof ApiError ? err.message : 'Could not start payment. Please try again.')
       return
     }
     const { order, payment } = created
+    // Cashback covered the whole share (the cap is off): the server recorded
+    // the payment on the spot and there is nothing for Razorpay to collect.
+    if (created.paid || !order) { paid(payment, created.bill); return }
 
     setPhase('awaiting')
     let handlerRes
@@ -153,7 +203,7 @@ export function PayBill() {
           <Loader2 size={18} className="animate-spin" strokeWidth={2} />
           {phase === 'verifying' || phase === 'polling' ? 'Confirming your payment…' : 'Starting…'}
         </span>
-      ) : `Pay ${toPay > 0 ? rupees(toPay) : ''}`}
+      ) : cashbackPaise > 0 && moneyPaise === 0 ? 'Pay with cashback' : `Pay ${toPay > 0 ? rupees(moneyPaise) : ''}`}
     </button>
   )
 
@@ -265,8 +315,20 @@ export function PayBill() {
                     <div className="mt-1.5 pt-3 border-t border-cirkle-border">
                       <Row label="Total" value={toPay > 0 ? rupees(toPay) : '—'} strong />
                     </div>
+                    {cashbackPaise > 0 && (
+                      <div className="mt-1">
+                        <Row label="Cirkle cashback" value={`− ${rupees(cashbackPaise)}`} muted />
+                        <Row label="You pay now" value={moneyPaise > 0 ? rupees(moneyPaise) : 'Nothing'} strong />
+                      </div>
+                    )}
+                    {earnPaise > 0 && (
+                      <p className="mt-2 font-body text-[12.5px] text-cirkle-yellow">You earn {rupees(earnPaise)} back as Cirkle cashback on this payment.</p>
+                    )}
                   </div>
                 </div>
+
+                {/* Use cashback (WALLETSHOPS.md §4A.3) — only where the switch is on and the user holds some. */}
+                <UseCashback quote={cashbackQuote} on={useCashback} onChange={setUseCashback} disabled={isBusy} />
               </>
             )}
 

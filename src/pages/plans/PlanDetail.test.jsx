@@ -287,3 +287,18 @@ describe('Plan page · Payments (19 Dec 2026)', () => {
     expect(screen.getByRole('button', { name: 'Payments' })).toBeInTheDocument()
   })
 })
+
+describe('Plan page · cashback at the venue (WALLETSHOPS.md §4A.2)', () => {
+  it("reads the venue's rule as a reason to pay the bill in the app; none, nothing", async () => {
+    getPlan.mockResolvedValue({ plan: { ...base, venue: { ...venue, cashback: { type: 'percent', percent: 10 } } } })
+    const first = renderPage()
+    expect(await screen.findByText('Earn 10% back as Cirkle cashback when you pay the bill at Blue Tokai in the app.')).toBeInTheDocument()
+    first.unmount()
+
+    getPlan.mockResolvedValue({ plan: base })
+    usePlansStore.setState({ plansById: {} })
+    renderPage()
+    expect(await screen.findByText('Sunday brunch and board games')).toBeInTheDocument()
+    expect(screen.queryByText(/Cirkle cashback/)).not.toBeInTheDocument()
+  })
+})

@@ -249,3 +249,27 @@ describe('Event page · a trip with several dates (DEPARTURES.md)', () => {
     expect(await screen.findByText('Sun, 10 Jan · 8:00 pm')).toBeInTheDocument()
   })
 })
+
+describe('Event page · cashback on the ticket (WALLETSHOPS.md §4A.2)', () => {
+  const member = (event) => {
+    useAuthStore.getState().setToken('member-token')
+    get.mockImplementation((url) => {
+      if (url === '/events/e1') return Promise.resolve({ event })
+      if (url === '/events/e1/attendees')
+        return Promise.resolve({ data: [], total: 2, loginRequired: false, profileRequired: false, whosGoingHidden: false })
+      return Promise.resolve({})
+    })
+  }
+
+  it('a rule on the event reads under the price; without one, nothing', async () => {
+    member({ ...EVENT, cashback: { type: 'percent', percent: 10 } })
+    const first = renderPage()
+    expect(await screen.findByText('Earn 10% back as Cirkle cashback on this ticket.')).toBeInTheDocument()
+    first.unmount()
+
+    member({ ...EVENT, cashback: null })
+    renderPage()
+    expect(await screen.findByText('Jazz night')).toBeInTheDocument()
+    expect(screen.queryByText(/Cirkle cashback/)).not.toBeInTheDocument()
+  })
+})

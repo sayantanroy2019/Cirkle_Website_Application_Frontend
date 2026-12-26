@@ -129,3 +129,16 @@ describe('Payments page', () => {
     expect(await screen.findByText('Only for people going')).toBeInTheDocument()
   })
 })
+
+// Paid partly with Cirkle cashback (WALLETSHOPS.md §4A.3): the confirmation
+// and the payer's row both say so; the figures the venue sees do not change.
+describe('Payments page — a payment made partly with cashback', () => {
+  it('names the cashback part on the confirmation and on the row', async () => {
+    const withCashback = { ...payments[1], cashbackPaise: 30000, moneyPaise: 20000 }
+    getPlanBill.mockResolvedValue({ bill: bill({ payments: [payments[0], withCashback] }) })
+    renderPage({ pathname: '/plans/p1/payments', state: { payment: { ...withCashback }, bill: bill({ payments: [payments[0], withCashback] }) } })
+    expect(await screen.findByText('Your payment of ₹500 went through · ₹300 from your cashback')).toBeInTheDocument()
+    expect(screen.getByText(/· ₹300 cashback$/)).toBeInTheDocument()
+    expect(screen.getAllByText('₹500').length).toBeGreaterThan(0)
+  })
+})

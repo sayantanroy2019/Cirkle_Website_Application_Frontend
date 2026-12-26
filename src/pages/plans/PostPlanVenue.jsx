@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search, MapPin, ChevronRight, Check } from 'lucide-react'
 import { usePlansStore } from '../../store/plansStore.js'
 import { checkPostAccess } from '../../lib/plans.js'
+import { cashbackLabel } from '../../lib/cashback.js'
 import PlanScreen from '../../components/plans/PlanScreen.jsx'
 import PilotWaitlistDialog from '../../components/plans/PilotWaitlistDialog.jsx'
 
@@ -110,7 +111,10 @@ export function PostPlanVenue() {
                       </span>
                       <span className="flex-1 min-w-0">
                         <span className="block font-body text-[15px] font-semibold text-white truncate">{v.name}</span>
-                        <span className="block font-body text-[12.5px] text-cirkle-text-muted truncate">{v.area}</span>
+                        <span className="block font-body text-[12.5px] text-cirkle-text-muted truncate">
+                          {v.area}
+                          {v.cashback && <span className="text-cirkle-yellow"> · {cashbackLabel(v.cashback)} back on the bill</span>}
+                        </span>
                       </span>
                       {v.maxDiscountPct > 0 && (
                         <span className="chip bg-cirkle-yellow text-cirkle-text-dark shrink-0">Up to {v.maxDiscountPct}% off</span>

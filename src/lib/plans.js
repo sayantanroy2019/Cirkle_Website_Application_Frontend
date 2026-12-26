@@ -83,7 +83,8 @@ export const REQUEST_STATUS_LABELS = { pending: 'Waiting', accepted: 'Accepted',
 /** → { bill } for the poster and members; 403 not_in_plan otherwise. */
 export const getPlanBill = (id) => api.get(`/plans/${id}/bill`)
 /** → { payment, order } ; 400 invalid_amount | amount_too_small ; 409 discount_locked | settled */
-export const payBill = (id, { amountPaise, applyDiscount }) => api.post(`/plans/${id}/bill/pay`, { amountPaise, applyDiscount })
+export const payBill = (id, { amountPaise, applyDiscount, useCashback = false }) =>
+  api.post(`/plans/${id}/bill/pay`, { amountPaise, applyDiscount, ...(useCashback ? { useCashback: true } : {}) })
 /** The Checkout handler's relay for a bill payment. → { payment, bill } */
 export const verifyBillPayment = (id, { razorpay_order_id, razorpay_payment_id, razorpay_signature }) =>
   api.post(`/plans/${id}/bill/pay/verify`, { razorpay_order_id, razorpay_payment_id, razorpay_signature })
