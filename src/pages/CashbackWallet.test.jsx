@@ -67,3 +67,19 @@ describe('Wallet Cashback', () => {
     expect(screen.getByText('₹500')).toBeInTheDocument()
   })
 })
+
+// The conditions (§4A.3, §4A.4): the WhatsApp that announces earned cashback
+// says "review them in your Cirkle wallet", so they are spelled out here
+// from the live settings.
+describe('Wallet Cashback — how cashback works', () => {
+  it('lists the conditions from the settings the server sent', async () => {
+    state = { info: { system: 'cashback', cashback: { availablePaise: 50000, nextExpiry: null, expiryDays: 180, capPercent: 50, minPurchasePaise: 100000, spend: { ticket: true, planHost: true, planJoiner: true } }, money: { balancePaise: 0 } } }
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'How cashback works' })).toBeInTheDocument()
+    expect(screen.getByText('Spend it on event tickets and the bill of a plan at a partner venue. Never on the token to post or join a plan.')).toBeInTheDocument()
+    expect(screen.getByText('Cashback covers up to 50% of a purchase; you pay the rest as usual.')).toBeInTheDocument()
+    expect(screen.getByText('It can be used on purchases of ₹1,000 or more.')).toBeInTheDocument()
+    expect(screen.getByText('Each amount you earn is yours for 180 days, then it lapses.')).toBeInTheDocument()
+    expect(screen.getByText('It cannot be withdrawn, transferred or exchanged for cash.')).toBeInTheDocument()
+  })
+})
